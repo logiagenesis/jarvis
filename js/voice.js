@@ -51,8 +51,10 @@ async function speakPremium(text) {
 export async function speak(text) {
   if (muted || !text) return;
   if (premiumTTS) {
-    try { return await speakPremium(text); } catch (e) { console.warn('premium voice failed, using Windows voice:', e.message); }
+    try { return await speakPremium(text); } catch (e) { console.warn('premium voice failed:', e.message); }
   }
+  // Desktop app: never fall back to the robotic Windows voice (Dennis's call). Text stays on screen instead.
+  if (window.jarvis?.desktop) return;
   return speakBrowser(text);
 }
 function speakBrowser(text) {
