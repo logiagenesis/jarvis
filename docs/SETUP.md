@@ -9,8 +9,7 @@ Source: https://support.claude.com/en/articles/17154008
 1. Log in to https://claude.ai with Rory's account.
 2. Settings > Billing > "API credits" section > Link organization. (Only shows on Max/Ultra/Team. If it's not there, his plan is Pro: add pay-as-you-go credit at https://platform.claude.com/settings/billing instead.)
 3. Go to https://platform.claude.com > API keys > Create key. Name it "Jarvis". Copy it.
-4. Optional but recommended: Settings > Limits in the Console, set a monthly spend limit.
-5. On Rory's PC open Jarvis > gear icon > paste the key > SAVE.
+4. On Rory's PC open Jarvis > gear icon > paste the key > SAVE.
 
 Expected cost on Sonnet 5.5 ($2 in / $10 out per million tokens): about $0.06 per morning briefing, about $0.60 for a full day including 30 back-and-forth questions, about $13 for a 22-day work month. Opus 5.5 is double. Comfortably inside the Max monthly credit.
 
