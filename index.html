@@ -1,189 +1,37 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JARVIS // Urbanac</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'none'; font-src 'self'">
+<title>JARVIS</title>
 <link rel="stylesheet" href="css/jarvis.css">
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#000000">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='40' fill='none' stroke='%23e8edf2' stroke-width='8'/%3E%3Ccircle cx='50' cy='50' r='16' fill='%23e8edf2'/%3E%3C/svg%3E">
 </head>
-<body class="preboot">
+<body>
 <canvas id="bg"></canvas>
 
-<!-- Boot overlay -->
-<div id="boot">
-  <div class="boot-inner">
-    <div class="boot-title">JARVIS</div>
-    <div class="boot-reflect" aria-hidden="true">JARVIS</div>
-    <div class="boot-sub">Urbanac Operations Assistant</div>
-    <pre id="bootlog"></pre>
-    <button id="engage" class="btn big" hidden>ENGAGE</button>
-    <div class="boot-hint" id="boothint" hidden>Click ENGAGE (browsers need one click before Jarvis may speak)</div>
-  </div>
-</div>
-
-<header id="topbar" class="glass">
-  <div class="brand"><span class="dot"></span><b>JARVIS</b> <span class="dim">URBANAC</span></div>
-  <div class="chips">
-    <span class="chip" id="chip-brain">BRAIN: --</span>
-    <span class="chip" id="chip-google">GOOGLE: --</span>
-    <span class="chip" id="chip-mic">MIC: OFF</span>
-  </div>
-  <div class="clock"><span id="clock-time">--:--</span><span id="clock-date" class="dim"></span></div>
-  <button class="icon-btn" id="btn-settings" title="Settings">&#9881;</button>
+<header id="top">
+  <div class="brand"><span class="dot"></span>J A R V I S</div>
+  <div id="clock"></div>
 </header>
 
-<main id="hud">
-  <section class="col left">
-    <div class="panel glass">
-      <div class="panel-h">TODAY <span class="dim" id="cal-src"></span></div>
-      <ul id="cal" class="list"></ul>
-    </div>
-    <div class="panel glass grow">
-      <div class="panel-h">TASKS <span class="dim" id="task-count"></span></div>
-      <ul id="tasks" class="list"></ul>
-    </div>
-  </section>
-
-  <section class="col center">
-    <div class="orb-wrap">
-      <canvas id="reactor"></canvas>
-      <div id="state-label">STANDBY</div>
-    </div>
-    <div id="caption"></div>
-    <div id="log" class="panel glass log" hidden></div>
-    <div class="inputbar glass">
-      <button id="btn-mic" class="mic" title="Talk (or hold Space)">&#127908;</button>
-      <input id="txt" type="text" placeholder="Talk to Jarvis, or type here…" autocomplete="off">
-      <button id="btn-send" class="btn">SEND</button>
-      <button id="btn-brief" class="btn accent">BRIEF ME</button>
-    </div>
-    <div class="toggles">
-      <label><input type="checkbox" id="tg-handsfree"> Hands-free (listen again after Jarvis speaks)</label>
-      <label><input type="checkbox" id="tg-mute"> Mute voice</label>
-    </div>
-  </section>
-
-  <section class="col right">
-    <div class="panel glass">
-      <div class="panel-h">PRIORITY BOARD <span class="dim" id="mail-src"></span></div>
-      <div id="board"></div>
-    </div>
-    <div class="panel glass grow">
-      <div class="panel-h">SITES &amp; ISSUES</div>
-      <div id="sites"></div>
-    </div>
-  </section>
+<main id="stage">
+  <canvas id="reactor"></canvas>
 </main>
 
-<!-- Admin -->
-<div id="settings" class="modal" hidden>
-  <div class="modal-box glass admin">
-    <div class="panel-h">JARVIS ADMIN <span class="dim" id="a-version"></span><button class="icon-btn" id="btn-close-settings">&#10005;</button></div>
-    <nav class="tabs" id="admin-tabs">
-      <button data-tab="t-general" class="on">General</button>
-      <button data-tab="t-connect">Connections</button>
-      <button data-tab="t-voice">Voice &amp; Wake</button>
-      <button data-tab="t-morning" class="desktop-only">Morning</button>
-      <button data-tab="t-sites">Sites &amp; Memory</button>
-      <button data-tab="t-system">System</button>
-    </nav>
-    <div class="form">
-      <section id="t-general" class="tab">
-        <label>Your name <input id="s-name" type="text"></label>
-        <label>Brain
-          <select id="s-model">
-            <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (recommended: fast)</option>
-            <option value="claude-opus-5-5">Claude Opus 5.5 (deeper thinking, slower, 2x cost)</option>
-            <option value="claude-haiku-5-5">Claude Haiku 5.5 (fastest, cheapest)</option>
-          </select>
-        </label>
-        <div class="desktop-only">
-          <label>Talk hotkey (works from any program) <input id="s-hotkey" type="text" placeholder="Control+Alt+J"></label>
-          <label class="inline"><input id="s-autostart" type="checkbox"> Start Jarvis when Windows starts</label>
-        </div>
-        <p class="note">Most settings can also be changed by voice, e.g. "Jarvis, change my morning music to the Hans Zimmer one."</p>
-      </section>
-
-      <section id="t-connect" class="tab" hidden>
-        <p class="note desktop-only">Keys are stored encrypted on this PC only. Leave a field blank to keep the saved key.</p>
-        <label>Claude API key <input id="s-key" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
-        <div class="desktop-only">
-          <label>AssemblyAI key (HD speech recognition) <input id="s-aai" type="password" autocomplete="off"></label>
-          <label>ElevenLabs key (HD voice) <input id="s-eleven" type="password" autocomplete="off"></label>
-          <label>ElevenLabs voice ID <input id="s-voiceid" type="text" autocomplete="off"></label>
-          <h4>Google Workspace</h4>
-          <label>Google OAuth client ID <input id="s-gclient" type="text" autocomplete="off"></label>
-          <label>Google OAuth client secret <input id="s-gsecret" type="password" autocomplete="off"></label>
-          <p class="note" id="s-gstatus">Not connected</p>
-          <div class="row">
-            <button class="btn" id="btn-gconnect">Connect Google (once)</button>
-            <button class="btn" id="btn-gdisconnect">Disconnect</button>
-          </div>
-        </div>
-      </section>
-
-      <section id="t-voice" class="tab" hidden>
-        <div class="desktop-only">
-          <h4>Clap clap to wake</h4>
-          <label class="inline"><input id="s-clap" type="checkbox"> Listen for two claps to wake Jarvis (sound is analysed on this PC only)</label>
-          <label class="inline"><input id="s-hello" type="checkbox"> Windows Hello lock: face, fingerprint or PIN before Jarvis wakes (asked again after 15 minutes)</label>
-          <label>Sensitivity <input id="s-clapsens" type="range" min="1" max="10" step="1"></label>
-          <div class="meter"><div id="clap-meter"></div></div>
-          <p class="note">Clap twice now: the bar jumps and the log shows "Clap clap detected". If it misses, raise sensitivity; if it wakes by itself, lower it.</p>
-        </div>
-        <h4>Fallback voice (used when HD voice isn't set up)</h4>
-        <label>Windows voice <select id="s-voice"></select></label>
-        <label>Speech recognition language
-          <select id="s-lang">
-            <option value="en-ZA">English (South Africa)</option>
-            <option value="en-GB">English (UK)</option>
-            <option value="en-US">English (US)</option>
-          </select>
-        </label>
-        <label>Speaking speed <input id="s-rate" type="range" min="0.8" max="1.3" step="0.05"></label>
-      </section>
-
-      <section id="t-morning" class="tab desktop-only" hidden>
-        <label class="inline"><input id="s-music-on" type="checkbox"> Play music when Jarvis wakes (first wake of the day)</label>
-        <p class="note" id="s-music-folder">No music folder chosen</p>
-        <div class="row"><button class="btn" id="btn-music-folder">Choose music folder</button></div>
-        <label>Morning track <select id="s-track"></select></label>
-        <div class="row"><button class="btn" id="btn-music-test">Play</button><button class="btn" id="btn-music-stop">Stop</button></div>
-        <label>Play for (seconds, 0 = whole track) <input id="s-music-secs" type="number" min="0" max="600"></label>
-        <label>Volume <input id="s-music-vol" type="range" min="0.1" max="1" step="0.05"></label>
-      </section>
-
-      <section id="t-sites" class="tab" hidden>
-        <h4>Active sites</h4>
-        <p class="note">One per line: Site name | Foreman | Phone</p>
-        <textarea id="s-sites" rows="6"></textarea>
-        <h4>Things Jarvis remembers</h4>
-        <textarea id="s-memory" rows="6" placeholder="One fact per line"></textarea>
-      </section>
-
-      <section id="t-system" class="tab" hidden>
-        <p class="note" id="s-update-status"></p>
-        <div class="row desktop-only">
-          <button class="btn" id="btn-update-check">Check for update now</button>
-          <button class="btn" id="btn-update-install">Restart and install update</button>
-        </div>
-        <h4>Today's usage</h4>
-        <p class="note" id="s-usage"></p>
-        <div class="row"><button class="btn" id="btn-clear-chat">Clear today's chat</button></div>
-      </section>
-
-      <div class="row save-row">
-        <button class="btn accent" id="btn-save">SAVE</button>
-      </div>
-    </div>
+<!-- Admin: for Dennis only. Opens with Ctrl+Alt+Shift+A or the tray menu. -->
+<div id="admin" class="glass" hidden>
+  <h2>Admin</h2>
+  <label>Name <input id="a-name" type="text" autocomplete="off"></label>
+  <label>Gemini API key <input id="a-key" type="password" autocomplete="off" placeholder="not set"></label>
+  <label>Voice <select id="a-voice"></select></label>
+  <div class="row">
+    <button id="a-save">Save and test</button>
+    <button id="a-close">Close</button>
   </div>
+  <p id="a-status"></p>
+  <p class="ver" id="a-ver"></p>
 </div>
 
 <script type="module" src="js/app.js"></script>
-<script>if (location.protocol === 'https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>

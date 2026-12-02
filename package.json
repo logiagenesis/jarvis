@@ -1,57 +1,15 @@
 {
   "name": "jarvis-urbanac",
   "productName": "Jarvis",
-  "version": "0.5.0",
-  "description": "Jarvis — voice operations assistant for Urbanac (Logi-Ink)",
+  "version": "1.0.0-m1",
+  "description": "Jarvis: voice assistant for Rory Renaud (Urbanac), built by Logi-Ink. Brain and voice: Google Gemini Live.",
   "author": "Logi-Ink (Pty) Ltd",
   "license": "UNLICENSED",
   "main": "electron/main.js",
   "scripts": {
-    "start": "electron .",
-    "dist": "electron-builder --win nsis --publish never",
-    "release": "electron-builder --win nsis --publish always"
+    "start": "electron ."
   },
   "devDependencies": {
-    "electron": "45.6.0",
-    "electron-builder": "26.18.0"
-  },
-  "build": {
-    "appId": "za.co.logi-ink.jarvis",
-    "productName": "Jarvis",
-    "directories": {
-      "output": "dist"
-    },
-    "files": [
-      "index.html",
-      "css/**",
-      "fonts/**",
-      "js/**",
-      "icons/**",
-      "electron/**",
-      "package.json"
-    ],
-    "win": {
-      "target": "nsis",
-      "icon": "icons/icon-512.png"
-    },
-    "nsis": {
-      "oneClick": true,
-      "perMachine": false,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Jarvis",
-      "artifactName": "Jarvis-Setup-${version}.${ext}"
-    },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "logiagenesis",
-        "repo": "jarvis",
-        "releaseType": "release"
-      }
-    ]
-  },
-  "dependencies": {
-    "electron-updater": "^6.8.11"
+    "electron": "45.6.0"
   }
 }
