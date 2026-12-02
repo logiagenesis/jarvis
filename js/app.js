@@ -4,6 +4,7 @@ import * as voice from './voice.js';
 import * as stt from './stt.js';
 import * as clap from './clap.js';
 import * as localstt from './localstt.js';
+import * as localtts from './localtts.js';
 import * as music from './music.js';
 import { PERSONA, converse } from './brain.js';
 import { DEMO_CAL, DEMO_MAIL, DEMO_SITES } from './demo.js';
@@ -430,7 +431,8 @@ async function selfTest(file) {
     const t1 = Date.now();
     await route(said);
     console.warn('[selftest] reply:', JSON.stringify($('caption').textContent), 'brain_ms=', Date.now() - t1);
-    console.warn('[selftest] log:', JSON.stringify($('log').innerText.slice(-600)));
+    const t2 = Date.now(); await voice.speak($('caption').textContent);
+    console.warn('[selftest] spoke, tts_ms=', Date.now() - t2);
   } catch (e) { console.warn('[selftest] FAILED', e.message); }
 }
 
@@ -448,6 +450,7 @@ async function init() {
     // Don't let Jarvis wake himself: ignore claps while he talks, listens, thinks or plays music.
     setInterval(() => clap.pauseClap(hud.state !== 'idle' || music.musicPlaying() || busy), 150);
     window.jarvis.on('jarvis:update', (v) => sysLine(`Update ${v} downloaded. It installs next time Jarvis restarts.`));
+    localtts.warmUp().then(() => console.warn('[tts] local voice ready')).catch(e => console.warn('[tts] voice load failed:', e.message));
     localstt.warmUp().then(() => console.warn('[stt] local speech model ready')).catch(e => console.warn('[stt] model load failed:', e.message));
     if (window.jarvis.selftestAudio) selfTest(window.jarvis.selftestAudio);
   }

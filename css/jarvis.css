@@ -166,3 +166,7 @@ body.preboot .col.center>*{opacity:0;transform:translateY(30px) scale(.96)}
 .save-row{border-top:1px solid var(--edge);padding-top:12px;margin-top:14px}
 .form input[type=range],.form input[type=checkbox]{accent-color:#e8edf2}
 .form input[type=range]{padding:0;border:none;background:transparent}
+
+/* Jarvis talks; the screen only shows a short line, never paragraphs. */
+#log[hidden]{display:none!important}
+#caption{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

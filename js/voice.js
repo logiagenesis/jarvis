@@ -1,6 +1,7 @@
 // Voice in (Web Speech recognition) and voice out (speechSynthesis).
 // Works in Microsoft Edge and Google Chrome on Windows. Firefox has no speech recognition.
 import { hud } from './hud.js';
+import * as localtts from './localtts.js';
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const voiceSupported = { listen: !!SR, speak: 'speechSynthesis' in window };
@@ -53,8 +54,10 @@ export async function speak(text) {
   if (premiumTTS) {
     try { return await speakPremium(text); } catch (e) { console.warn('premium voice failed:', e.message); }
   }
-  // Desktop app: never fall back to the robotic Windows voice (Dennis's call). Text stays on screen instead.
-  if (window.jarvis?.desktop) return;
+  // Desktop app: free on-PC voice (Kokoro). Never the robotic Windows voice (Dennis's call).
+  if (window.jarvis?.desktop) {
+    try { return await localtts.speak(text); } catch (e) { console.warn('[tts] local voice failed:', e.message); hud.state = 'idle'; return; }
+  }
   return speakBrowser(text);
 }
 function speakBrowser(text) {
@@ -75,7 +78,7 @@ function speakBrowser(text) {
     next();
   });
 }
-export function stopSpeaking() { try { speechSynthesis.cancel(); } catch {} if (audioEl) { audioEl.pause(); } hud.state = 'idle'; }
+export function stopSpeaking() { try { speechSynthesis.cancel(); } catch {} localtts.stop(); if (audioEl) { audioEl.pause(); } hud.state = 'idle'; }
 
 // --- listening ---
 let rec = null, analyser = null, micStream = null, rafId = 0;
