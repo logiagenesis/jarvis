@@ -1,7 +1,7 @@
 // Jarvis's tools that need the internet, all free:
 // - search_web: real Google Search through Gemini 2.5 Flash (its free tier includes search grounding)
 // - get_weather: Open-Meteo, free public weather service, no account or key
-const SEARCH_MODEL = 'gemini-2.5-flash';
+const SEARCH_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'];
 
 const DECLARATIONS = [
   {
@@ -17,7 +17,17 @@ const DECLARATIONS = [
 ];
 
 async function searchWeb(apiKey, query) {
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${SEARCH_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+  let last = '';
+  for (const m of SEARCH_MODELS) {
+    const out = await searchWith(m, apiKey, query);
+    if (!out.startsWith('Search failed')) return out;
+    last = out;
+  }
+  return last;
+}
+
+async function searchWith(model, apiKey, query) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [{ text: `${query}\n\nAnswer in at most 5 short factual sentences. The user is in Pretoria, South Africa. Today is ${new Date().toDateString()}.` }] }],
@@ -27,9 +37,10 @@ async function searchWeb(apiKey, query) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     const msg = j?.error?.message || `HTTP ${r.status}`;
-    if (r.status === 429) return 'The free daily search allowance is used up. Tell the user you cannot search again until tomorrow.';
-    return 'Search failed: ' + msg.slice(0, 200);
+    return `Search failed (${model}, ${r.status}): ` + msg.slice(0, 160);
   }
+  const grounded = !!j.candidates?.[0]?.groundingMetadata?.webSearchQueries?.length;
+  if (!grounded) return `Search failed (${model}): answered without searching Google`;
   return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join(' ').trim() || 'No result found.';
 }
 
