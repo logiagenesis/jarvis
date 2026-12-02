@@ -11,7 +11,7 @@ export function redirectUri() { return location.origin + location.pathname; }
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 function randomString(n = 64) { const a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a); }
 
-export async function signIn(clientId, tenant) {
+export async function signIn(clientId, tenant, silent = false) {
   if (!clientId) throw new Error('Add the Application (client) ID in Settings first.');
   const verifier = randomString(64);
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
@@ -19,7 +19,8 @@ export async function signIn(clientId, tenant) {
   sessionStorage.setItem('jarvis.pkce', JSON.stringify({ verifier, state, clientId, tenant }));
   const p = new URLSearchParams({
     client_id: clientId, response_type: 'code', redirect_uri: redirectUri(), response_mode: 'query',
-    scope: SCOPES, code_challenge: challenge, code_challenge_method: 'S256', state, prompt: 'select_account',
+    scope: SCOPES, code_challenge: challenge, code_challenge_method: 'S256', state,
+    ...(silent ? { prompt: 'none' } : {}),
   });
   location.href = `https://login.microsoftonline.com/${encodeURIComponent(tenant || 'organizations')}/oauth2/v2.0/authorize?${p}`;
 }
@@ -40,7 +41,11 @@ export async function handleRedirect() {
   if (!q.has('code') && !q.has('error')) return false;
   const saved = JSON.parse(sessionStorage.getItem('jarvis.pkce') || 'null');
   history.replaceState({}, '', redirectUri());
-  if (q.has('error')) throw new Error(q.get('error_description') || q.get('error'));
+  if (q.has('error')) {
+    // Silent sign-in failed (no live Microsoft session in this browser): needs one manual sign-in.
+    if (/login_required|interaction_required|consent_required/.test(q.get('error'))) { sessionStorage.setItem('jarvis.silentFailed', '1'); return false; }
+    throw new Error(q.get('error_description') || q.get('error'));
+  }
   if (!saved || saved.state !== q.get('state')) throw new Error('Sign-in state mismatch, please try again.');
   sessionStorage.removeItem('jarvis.pkce');
   await tokenRequest(saved.tenant, {
@@ -99,4 +104,14 @@ export async function fetchMail(token, hours = 36) {
     unread: !m.isRead,
     link: m.webLink,
   }));
+}
+
+// Called on every open. If Microsoft is set up but the 24-hour token has lapsed, quietly bounce
+// through Microsoft sign-in. With "Stay signed in" ticked once, this needs no typing or clicking.
+export async function ensureSignedIn(clientId, tenant) {
+  if (!clientId) return false;
+  if (await getToken()) return true;
+  if (sessionStorage.getItem('jarvis.silentFailed')) return false; // don't loop
+  await signIn(clientId, tenant, true);
+  return false; // page is navigating away
 }

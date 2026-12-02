@@ -294,6 +294,8 @@ async function init() {
 
   try { if (await ms.handleRedirect()) sysLine('Microsoft 365 connected.'); }
   catch (e) { sysLine('Microsoft sign-in: ' + e.message); }
+  if (sessionStorage.getItem('jarvis.silentFailed')) sysLine('Microsoft needs you to sign in once: gear icon > Connect Microsoft 365.');
+  else if (S.msClientId && !(await ms.getToken())) { await ms.ensureSignedIn(S.msClientId, S.msTenant); }
   await loadData();
   setInterval(loadData, 10 * 60e3); // refresh mail + calendar every 10 minutes
 
@@ -309,7 +311,7 @@ async function init() {
   $('btn-close-settings').onclick = () => { $('settings').hidden = true; };
   $('btn-save').onclick = saveSettingsForm;
   $('btn-clear-chat').onclick = () => { remove(historyKey()); renderLog(); };
-  $('btn-m365').onclick = async () => { await saveSettingsForm(); try { await ms.signIn(S.msClientId, S.msTenant); } catch (e) { sysLine(e.message); } };
+  $('btn-m365').onclick = async () => { await saveSettingsForm(); sessionStorage.removeItem('jarvis.silentFailed'); try { await ms.signIn(S.msClientId, S.msTenant); } catch (e) { sysLine(e.message); } };
   $('btn-m365-out').onclick = () => { ms.signOut(); $('settings').hidden = true; loadData(); };
   document.addEventListener('click', (e) => {
     const t = e.target.dataset.task, i = e.target.dataset.issue;

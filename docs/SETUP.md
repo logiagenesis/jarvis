@@ -29,11 +29,19 @@ Only works once Rory's mailbox is on Microsoft 365.
 
 Microsoft limits sign-in for this kind of app to 24 hours, so Rory clicks "Connect Microsoft 365" once each morning (one click if already signed in to Office in that browser).
 
-## C. Rory's first run (plain language)
+## C. One-time setup on Rory's PC (Dennis does this, Google Chrome)
 
-1. Open **Microsoft Edge**. Go to https://logiagenesis.github.io/jarvis/
-2. In the address bar, click the "App available" icon > Install. Jarvis gets its own desktop/taskbar icon and opens in its own window.
-3. To make Jarvis open by itself when Windows starts: in Edge go to `edge://apps` > on Jarvis click the three dots (More options) > Auto-start on device login.
-4. Click ENGAGE. When Edge asks to use the microphone, click Allow.
-5. Gear icon > type your active sites, one per line: `Site name | Foreman | Phone`. SAVE.
-6. Talk. "Jarvis, brief me." "The Faerie Glen site needs two pallets of face brick." "Remind me to send Botha his quote by two." "What's left for today?"
+1. Open Google Chrome. Go to https://logiagenesis.github.io/jarvis/
+2. Top right three dots > Cast, save, and share > Install page as app... > Install. A Jarvis icon appears on the desktop and taskbar.
+3. Make it open by itself when Windows starts: in Chrome go to chrome://apps > right-click Jarvis > Start app when you sign in.
+4. In the Jarvis window: gear icon > paste the Claude API key, the Microsoft client ID, tenant urbanac.co.za, and his sites (one per line: Site name | Foreman | Phone) > SAVE.
+5. Click Connect Microsoft 365 > sign in as Rory > tick "Stay signed in" > Yes.
+6. Click the orb / ENGAGE. When Chrome asks to use the microphone, click Allow. Chrome remembers this.
+
+## D. Rory's morning (what he actually does)
+
+1. Switch on the PC. Jarvis opens by itself.
+2. Click once (Chrome only allows sound after one click).
+3. Jarvis greets him and runs the morning briefing. He talks.
+
+Microsoft sign-in refreshes itself in the background each day as long as he stays signed in to Microsoft in Chrome. He only signs in again if Microsoft forces it (password change, security policy).
