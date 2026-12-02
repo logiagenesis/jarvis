@@ -25,7 +25,7 @@ Only works once Rory's mailbox is on Microsoft 365.
 3. Name: `Jarvis`. Supported account types: "Accounts in this organizational directory only".
 4. Redirect URI: platform **Single-page application (SPA)**, URI: `https://logiagenesis.github.io/jarvis/` (exact, with the trailing slash). Click Register.
 5. On the Overview page copy **Application (client) ID**.
-6. Left menu: API permissions > + Add a permission > Microsoft Graph > Delegated permissions > tick `Mail.Read`, `Calendars.Read` (User.Read, openid, profile, offline_access are already default) > Add permissions > **Grant admin consent for Urbanac** > Yes.
+6. Left menu: API permissions > + Add a permission > Microsoft Graph > Delegated permissions > tick `Mail.Read`, `Calendars.Read` (User.Read is already there by default) > Add permissions > **Grant admin consent for Urbanac** > Yes.
 7. On Rory's PC: Jarvis > gear icon > paste the client ID, Tenant = `urbanac.co.za` > Connect Microsoft 365 > sign in as Rory.
 
 Microsoft limits sign-in for this kind of app to 24 hours, so Rory clicks "Connect Microsoft 365" once each morning (one click if already signed in to Office in that browser).
