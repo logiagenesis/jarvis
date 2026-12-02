@@ -67,8 +67,9 @@ async function startLive(reason) {
     onTurnComplete: () => send('jarvis:turn-done'),
     onInterrupted: () => send('jarvis:interrupted'),
     onTranscript: (who, text) => log(`[say:${who}] ${text}`),
-    onClose: () => {
+    onClose: (code, reason, early) => {
       send('jarvis:state', 'offline');
+      if (early) return; // a failed connect is handled where connect() was called
       if (quitting || retries >= 5) return;
       retries++; setTimeout(() => startLive('reconnect'), 2000 * retries);
     },

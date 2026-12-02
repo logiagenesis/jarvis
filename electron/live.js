@@ -54,7 +54,7 @@ class LiveSession {
         this.log(`[live] closed code=${e.code} reason=${e.reason || '-'}`);
         this.closedBeforeReady = !settled;
         fail(`Gemini closed the connection (${e.code}${e.reason ? ': ' + e.reason : ''})`);
-        this.onClose?.(e.code, e.reason);
+        this.onClose?.(e.code, e.reason, this.closedBeforeReady);
       };
     });
   }
