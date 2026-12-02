@@ -1,47 +1,35 @@
 // Jarvis's tools that need the internet, all free:
 // - search_web: real Google Search through Gemini 2.5 Flash (its free tier includes search grounding)
 // - get_weather: Open-Meteo, free public weather service, no account or key
-const SEARCH_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'];
+// Gemini's own Google Search is not free on this account (Google answered 429 "exceeded your current quota"
+// for every model, tested 2 Dec 2026). So search uses two free public sources instead:
+// Google News (RSS, no key) for anything current, and Wikipedia for facts.
+const UA = { 'user-agent': 'Jarvis/1.0 (Logi-Ink; voice assistant)' };
+const decode = (t) => t.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/<[^>]+>/g, '').trim();
 
-const DECLARATIONS = [
-  {
-    name: 'search_web',
-    description: 'Search Google for current information: news, facts, prices, opening hours, sports, anything that may have changed recently. Returns a short factual summary.',
-    parameters: { type: 'OBJECT', properties: { query: { type: 'STRING', description: 'What to search for, as a clear question.' } }, required: ['query'] },
-  },
-  {
-    name: 'get_weather',
-    description: 'Current weather and the forecast for the next few days for a town or city. Default is Pretoria, South Africa.',
-    parameters: { type: 'OBJECT', properties: { place: { type: 'STRING', description: 'Town or city, e.g. "Pretoria" or "Centurion".' } } },
-  },
-];
-
-async function searchWeb(apiKey, query) {
-  let last = '';
-  for (const m of SEARCH_MODELS) {
-    const out = await searchWith(m, apiKey, query);
-    if (!out.startsWith('Search failed')) return out;
-    last += out + ' | ';
-  }
-  return last;
+async function googleNews(query) {
+  const u = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-ZA&gl=ZA&ceid=ZA:en`;
+  const xml = await (await fetch(u, { headers: UA })).text();
+  const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 6).map(m => {
+    const title = decode((m[1].match(/<title>([\s\S]*?)<\/title>/) || [])[1] || '');
+    const date = decode((m[1].match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1] || '');
+    return `- ${title} (${date.slice(0, 16)})`;
+  });
+  return items.length ? `Google News results:\n${items.join('\n')}` : '';
 }
 
-async function searchWith(model, apiKey, query) {
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: `${query}\n\nAnswer in at most 5 short factual sentences. The user is in Pretoria, South Africa. Today is ${new Date().toDateString()}.` }] }],
-      tools: [{ google_search: {} }],
-    }),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const msg = j?.error?.message || `HTTP ${r.status}`;
-    return `Search failed (${model}, ${r.status}): ` + msg.slice(0, 160);
-  }
-  const grounded = !!j.candidates?.[0]?.groundingMetadata?.webSearchQueries?.length;
-  if (!grounded) return `Search failed (${model}): answered without searching Google`;
-  return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join(' ').trim() || 'No result found.';
+async function wikipedia(query) {
+  const s = await (await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=1&format=json`, { headers: UA })).json();
+  const title = s.query?.search?.[0]?.title;
+  if (!title) return '';
+  const p = await (await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`, { headers: UA })).json();
+  return p.extract ? `Wikipedia (${title}): ${p.extract}` : '';
+}
+
+async function searchWeb(_apiKey, query) {
+  const [news, wiki] = await Promise.all([googleNews(query).catch(() => ''), wikipedia(query).catch(() => '')]);
+  const out = [news, wiki].filter(Boolean).join('\n\n');
+  return out || 'Nothing found for that search.';
 }
 
 const WMO = { 0: 'clear', 1: 'mainly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'fog', 51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 61: 'light rain', 63: 'rain', 65: 'heavy rain', 71: 'light snow', 73: 'snow', 75: 'heavy snow', 80: 'rain showers', 81: 'rain showers', 82: 'heavy rain showers', 95: 'thunderstorms', 96: 'thunderstorms with hail', 99: 'thunderstorms with hail' };
@@ -64,7 +52,7 @@ async function run(name, args, { apiKey, log }) {
     else if (name === 'get_weather') out = await getWeather(args.place || 'Pretoria');
     else out = 'Unknown tool.';
   } catch (e) { out = `${name} failed: ${e.message}`; }
-  log(`[tool] ${name} ${JSON.stringify(args).slice(0, 120)} -> ${Date.now() - t0} ms: ${String(out).slice(0, 200)}`);
+  log(`[tool] ${name} ${JSON.stringify(args).slice(0, 120)} -> ${Date.now() - t0} ms: ${String(out).slice(0, 600).replace(/\n/g, ' / ')}`);
   return out;
 }
 
