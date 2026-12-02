@@ -21,7 +21,7 @@ async function searchWeb(apiKey, query) {
   for (const m of SEARCH_MODELS) {
     const out = await searchWith(m, apiKey, query);
     if (!out.startsWith('Search failed')) return out;
-    last = out;
+    last += out + ' | ';
   }
   return last;
 }
