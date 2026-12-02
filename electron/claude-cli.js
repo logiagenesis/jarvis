@@ -65,14 +65,16 @@ function messages(body, model) {
     const args = ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config',
       '--system-prompt', 'You are the reasoning engine of Jarvis, a voice assistant. Follow the instructions in the user message exactly.'];
     if (model) args.push('--model', /sonnet/i.test(model) ? 'sonnet' : /haiku/i.test(model) ? 'haiku' : /opus/i.test(model) ? 'opus' : model);
+    const t0 = Date.now(); console.log('[claude-cli] start', exe, 'msgs=', (body.messages||[]).length);
     const child = spawn(exe, args, { cwd: os.tmpdir(), windowsHide: true, env: { ...process.env, ANTHROPIC_API_KEY: '' } });
     let out = '', err = '';
     const timer = setTimeout(() => { child.kill(); resolve({ error: { status: 0, message: 'Claude took too long to answer' } }); }, 120000);
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { err += d; });
     child.on('error', (e) => { clearTimeout(timer); resolve({ error: { status: 0, message: 'Could not start Claude: ' + e.message } }); });
-    child.on('close', () => {
+    child.on('close', (code) => {
       clearTimeout(timer);
+      console.log('[claude-cli] done code=', code, 'ms=', Date.now() - t0, 'out=', out.slice(0, 400), 'err=', err.slice(0, 400));
       let j;
       try { j = JSON.parse(out); } catch { return resolve({ error: { status: 0, message: 'Claude error: ' + (err || out).slice(0, 300) } }); }
       if (j.is_error) return resolve({ error: { status: j.api_error_status || 0, message: String(j.result || 'Claude error').slice(0, 300) } });
