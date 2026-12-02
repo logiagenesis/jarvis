@@ -53,6 +53,9 @@ async function openAdmin(msg = '') {
   $('a-key').value = ''; $('a-key').placeholder = c.hasKey ? 'saved (leave blank to keep)' : 'not set';
   $('a-voice').innerHTML = c.voices.map(v => `<option${v === c.voice ? ' selected' : ''}>${v}</option>`).join('');
   $('a-sens').value = c.clapSensitivity;
+  $('a-gid').value = c.googleClientId || '';
+  $('a-gsecret').value = ''; $('a-gsecret').placeholder = c.hasGoogleSecret ? 'saved (leave blank to keep)' : 'not set';
+  $('a-gstatus').textContent = c.googleEmail ? 'Google: connected as ' + c.googleEmail : 'Google: not connected';
   $('a-ver').textContent = 'Version ' + c.version;
   $('a-status').textContent = msg;
   $('admin').hidden = false;
@@ -77,6 +80,14 @@ async function init() {
   J.on('jarvis:wake-req', () => wake('hotkey'));
 
   $('a-close').onclick = () => { $('admin').hidden = true; };
+  $('a-gconnect').onclick = async () => {
+    $('a-gstatus').textContent = 'Saving, then opening Google sign-in in your browser…';
+    await J.config.set({ googleClientId: $('a-gid').value, googleClientSecret: $('a-gsecret').value });
+    $('a-gsecret').value = '';
+    const r = await J.google.connect();
+    $('a-gstatus').textContent = r.error ? 'Google: ' + r.error : 'Google: connected as ' + r.email;
+  };
+  $('a-gdisconnect').onclick = async () => { await J.google.disconnect(); $('a-gstatus').textContent = 'Google: not connected'; };
   $('a-sens').oninput = () => mic.setSensitivity(Number($('a-sens').value));
   $('a-save').onclick = async () => {
     $('a-status').textContent = 'Saving…';

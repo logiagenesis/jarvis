@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const CHANNELS = ['jarvis:audio', 'jarvis:turn-done', 'jarvis:interrupted', 'jarvis:state', 'jarvis:admin', 'jarvis:heard', 'jarvis:wake-req'];
 contextBridge.exposeInMainWorld('jarvis', {
+  google: { connect: () => ipcRenderer.invoke('google:connect'), disconnect: () => ipcRenderer.invoke('google:disconnect') },
   config: { get: () => ipcRenderer.invoke('config:get'), set: (p) => ipcRenderer.invoke('config:set', p) },
   ready: () => ipcRenderer.invoke('jarvis:ready'),
   greet: () => ipcRenderer.invoke('jarvis:greet'),

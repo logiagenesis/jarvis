@@ -17,7 +17,8 @@ html,body{margin:0;height:100%;background:#000;color:var(--ink);font-family:var(
 .glass{background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.02) 40%,rgba(255,255,255,.035));
   border:1px solid var(--edge);border-radius:22px;backdrop-filter:blur(26px) saturate(140%);
   box-shadow:0 30px 60px -20px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.12) inset}
-#admin{position:fixed;z-index:10;top:50%;left:50%;transform:translate(-50%,-50%);width:min(460px,92vw);padding:26px 28px;user-select:text}
+#admin{position:fixed;z-index:10;top:50%;left:50%;transform:translate(-50%,-50%);width:min(460px,92vw);max-height:92vh;overflow:auto;padding:26px 28px;user-select:text}
+#a-gstatus{font-size:13px;color:#cfd4db;margin:8px 0 14px}
 #admin h2{margin:0 0 16px;font-weight:300;letter-spacing:.3em;font-size:14px;text-transform:uppercase;color:var(--dim)}
 #admin label{display:block;font-size:13px;color:var(--dim);margin:0 0 14px}
 #admin input,#admin select{display:block;width:100%;margin-top:6px;padding:10px 12px;border-radius:10px;border:1px solid var(--edge);background:rgba(0,0,0,.5);color:var(--ink);font:inherit;font-size:14px}

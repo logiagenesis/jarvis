@@ -25,6 +25,13 @@
   <label>Gemini API key <input id="a-key" type="password" autocomplete="off" placeholder="not set"></label>
   <label>Voice <select id="a-voice"></select></label>
   <label>Clap sensitivity (1 = loud claps only, 10 = soft claps) <input id="a-sens" type="range" min="1" max="10" step="1"></label>
+  <label>Google client ID <input id="a-gid" type="text" autocomplete="off" placeholder="not set"></label>
+  <label>Google client secret <input id="a-gsecret" type="password" autocomplete="off" placeholder="not set"></label>
+  <div class="row">
+    <button id="a-gconnect">Connect Google</button>
+    <button id="a-gdisconnect">Disconnect</button>
+  </div>
+  <p id="a-gstatus"></p>
   <div class="row">
     <button id="a-save">Save and test</button>
     <button id="a-close">Close</button>
