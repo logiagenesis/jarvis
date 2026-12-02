@@ -74,7 +74,7 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, '..', 'index.html'));
-  win.webContents.on('console-message', (_e, level, message) => { if (level >= 1) console.log('[window]', message); });
+  win.webContents.on('console-message', (e, level, message) => { const m = e?.message ?? message; const l = e?.level ?? level; if (l !== 'info' && l !== 'debug' && l !== 0) console.log('[window]', l, m); });
   win.once('ready-to-show', () => { win.show(); if (isDev) win.webContents.openDevTools({ mode: 'detach' }); });
   // Closing the window hides Jarvis to the tray instead of quitting.
   win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
