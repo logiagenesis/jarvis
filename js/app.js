@@ -1,6 +1,7 @@
 // Jarvis window: orb, clock, sound. No text for Rory. Admin panel for Dennis only.
 import { hud, startBackground, startReactor } from './hud.js';
 import * as audio from './audio.js';
+import * as mic from './mic.js';
 
 const $ = (id) => document.getElementById(id);
 const J = window.jarvis;
@@ -20,6 +21,12 @@ async function openAdmin(msg = '') {
   $('admin').hidden = false;
 }
 
+async function startMic() {
+  if (mic.isOn()) return;
+  try { await mic.start((b64) => J.mic(b64)); J.log('mic on'); }
+  catch (e) { J.log('mic failed: ' + e.message); }
+}
+
 async function init() {
   startBackground($('bg')); startReactor($('reactor'));
   tick(); setInterval(tick, 1000);
@@ -32,7 +39,8 @@ async function init() {
   J.on('jarvis:turn-done', () => J.log('turn complete'));
   J.on('jarvis:state', (s) => {
     if (s === 'nokey') openAdmin('Paste the Gemini API key to wake Jarvis.');
-    if (s === 'offline') { hud.state = 'idle'; }
+    if (s === 'offline') { mic.stop(); hud.state = 'idle'; }
+    if (s === 'live') startMic();
   });
   J.on('jarvis:admin', () => openAdmin());
 

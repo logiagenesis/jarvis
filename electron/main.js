@@ -7,7 +7,7 @@ const { LiveSession } = require('./live');
 
 const MODEL = 'gemini-3.8-live';
 const VOICES = ['Charon', 'Orus', 'Iapetus', 'Algenib', 'Sadaltager', 'Rasalgethi'];
-let win = null, tray = null, quitting = false, live = null;
+let win = null, tray = null, quitting = false, live = null, retries = 0;
 // Jarvis must be able to speak on start-up without a click.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
@@ -48,6 +48,7 @@ function systemPrompt(name) {
   return `You are Jarvis, the personal assistant of ${name} Renaud, owner of Urbanac, a construction and renovation company in Pretoria, South Africa. He runs several building sites at once.
 Speak like a calm, dry-witted British butler with a refined British (Received Pronunciation) accent. Address him as "sir" now and then, not every sentence.
 You are talking out loud. Keep each reply short and natural: one to three spoken sentences unless he asks for detail. Never read out lists, symbols, web addresses or code.
+If he speaks to someone else in the room or the sound is just background noise, stay silent.
 It is now ${now} (South African time).
 If you do not know something, say so plainly. Never make things up.`;
 }
@@ -58,18 +59,23 @@ const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send
 async function startLive(reason) {
   const c = readConfig();
   if (!c.geminiKey) { log('[live] no key set'); send('jarvis:state', 'nokey'); return false; }
-  if (live) live.close();
+  if (live) { const old = live; live = null; old.onClose = null; old.close(); }
   live = new LiveSession({
     apiKey: c.geminiKey, model: MODEL, voice: c.voice, system: systemPrompt(c.name), log,
     onAudio: (b64) => send('jarvis:audio', b64),
     onTurnComplete: () => send('jarvis:turn-done'),
     onInterrupted: () => send('jarvis:interrupted'),
     onTranscript: (who, text) => log(`[say:${who}] ${text}`),
-    onClose: () => send('jarvis:state', 'offline'),
+    onClose: () => {
+      send('jarvis:state', 'offline');
+      if (quitting || retries >= 5) return;
+      retries++; setTimeout(() => startLive('reconnect'), 2000 * retries);
+    },
   });
   try {
     await live.connect();
     log(`[live] session up (${reason}) model=${MODEL} voice=${c.voice}`);
+    send('jarvis:state', 'live'); retries = 0;
     return true;
   } catch (e) {
     log('[live] connect failed: ' + e.message);
@@ -122,10 +128,11 @@ function wire() {
     if (typeof patch.geminiKey === 'string' && patch.geminiKey.trim()) c.geminiKey = patch.geminiKey.trim();
     writeConfig(c);
     log('[config] saved (key set: ' + !!c.geminiKey + ', voice ' + c.voice + ')');
-    if (live) { live.close(); live = null; }
+    if (live) { const old = live; live = null; old.onClose = null; old.close(); }
     return publicConfig(c);
   });
   ipcMain.handle('jarvis:ready', () => greet());
+  ipcMain.on('jarvis:mic', (_e, b64) => { if (live?.ready) live.sendAudio(b64); });
   ipcMain.handle('jarvis:greet', () => greet());
   ipcMain.handle('jarvis:log', (_e, line) => log('[window] ' + String(line).slice(0, 500)));
 }

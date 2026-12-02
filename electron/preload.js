@@ -6,5 +6,6 @@ contextBridge.exposeInMainWorld('jarvis', {
   ready: () => ipcRenderer.invoke('jarvis:ready'),
   greet: () => ipcRenderer.invoke('jarvis:greet'),
   log: (line) => ipcRenderer.invoke('jarvis:log', line),
+  mic: (b64) => ipcRenderer.send('jarvis:mic', b64),
   on: (ch, fn) => { if (CHANNELS.includes(ch)) ipcRenderer.on(ch, (_e, arg) => fn(arg)); },
 });
