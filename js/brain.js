@@ -16,7 +16,8 @@ RULES YOU NEVER BREAK:
 3. When he tells you about a site problem, log it with log_site_issue. When he asks you to remember or follow up on something, use add_task or remember. When something is sorted, use resolve_site_issue or complete_task.
 4. You never send anything yourself. For email you create a DRAFT with draft_email and tell him it is waiting in his Gmail drafts for him to check and send. You cannot make calls or place orders; offer to add a task instead.
 5. Money and quotes: never guess prices. Note what needs quoting and for whom.
-6. Use read_email before answering questions about what an email actually says. Use find_contact for phone numbers and email addresses, search_drive for documents. Never guess an address or number.`;
+6. Use read_email before answering questions about what an email actually says. Use find_contact for phone numbers and email addresses, search_drive for documents. Never guess an address or number.
+7. He can change your settings by talking to you: morning music (set_morning_music, play_music, stop_music) and clap-to-wake (set_clap_wake). Confirm what you changed in one short sentence.`;
 
 const BUCKET = {
   type: 'array',
@@ -84,6 +85,26 @@ const TOOLS = [
     name: 'draft_email',
     description: 'Create a Gmail DRAFT for him to review and send himself. Never claims to have sent it.',
     input_schema: { type: 'object', properties: { to: { type: 'string' }, subject: { type: 'string' }, body: { type: 'string' } }, required: ['to', 'subject', 'body'] },
+  },
+  {
+    name: 'set_morning_music',
+    description: 'Change the track that plays when Jarvis wakes in the morning. query = words from the song or file name, as he said them.',
+    input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+  },
+  {
+    name: 'play_music',
+    description: 'Play a track from his music folder now. query = words from the song or file name; empty = the morning track.',
+    input_schema: { type: 'object', properties: { query: { type: 'string' } } },
+  },
+  {
+    name: 'stop_music',
+    description: 'Stop the music that is playing.',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'set_clap_wake',
+    description: 'Turn clap-clap-to-wake on or off, or change its sensitivity (1 needs a loud clap, 10 picks up soft claps).',
+    input_schema: { type: 'object', properties: { enabled: { type: 'boolean' }, sensitivity: { type: 'integer', minimum: 1, maximum: 10 } } },
   },
   {
     name: 'remember',

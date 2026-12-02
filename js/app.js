@@ -2,6 +2,8 @@ import { load, save, remove, settings, saveSettings, todayKey, nowSAST, uid } fr
 import { hud, startBackground, startReactor, enableTilt } from './hud.js';
 import * as voice from './voice.js';
 import * as stt from './stt.js';
+import * as clap from './clap.js';
+import * as music from './music.js';
 import { PERSONA, converse } from './brain.js';
 import { DEMO_CAL, DEMO_MAIL, DEMO_SITES } from './demo.js';
 
@@ -159,6 +161,24 @@ async function runTool(name, input) {
       const data = await gcall(method, args);
       return JSON.stringify(data).slice(0, 8000);
     }
+    case 'set_morning_music': case 'play_music': {
+      if (!DESKTOP) return 'Music only works in the desktop app.';
+      const files = await window.jarvis.music.list();
+      if (!files.length) return 'No music folder is set up yet. It is chosen in the admin section under Morning.';
+      const pick = input.query ? music.matchTrack(files, input.query) : CFG.morningTrack;
+      if (!pick) return 'No track matched. Tracks available: ' + files.slice(0, 30).join('; ');
+      if (name === 'set_morning_music') { CFG = await window.jarvis.config.set({ morningTrack: pick }); return 'Morning music is now: ' + pick; }
+      await music.playTrack(pick, { volume: CFG.musicVolume ?? 0.6, seconds: 0 }); return 'Playing: ' + pick;
+    }
+    case 'stop_music': music.stopMusic(); return 'Music stopped.';
+    case 'set_clap_wake': {
+      if (!DESKTOP) return 'Clap-to-wake only works in the desktop app.';
+      const patch = {};
+      if (typeof input.enabled === 'boolean') patch.clapEnabled = input.enabled;
+      if (input.sensitivity) patch.clapSensitivity = input.sensitivity;
+      CFG = await window.jarvis.config.set(patch); await applyClap();
+      return `Clap-to-wake is ${CFG.clapEnabled ? 'on' : 'off'}, sensitivity ${CFG.clapSensitivity}.`;
+    }
     case 'remember': { const m = memory(); m.push(input.fact); save('memory', m); return 'Remembered.'; }
     default: return 'Unknown tool.';
   }
@@ -236,7 +256,7 @@ async function startListening() {
   if (voice.isListening()) { voice.stopListening(); return; }
   if (stt.premiumListening()) { stt.stopPremium(); return; }
   if (busy) return;
-  voice.stopSpeaking();
+  voice.stopSpeaking(); music.duck(true, CFG.musicVolume ?? 0.6);
   try {
     const onInterim = (t) => { $('caption').textContent = t; };
     const said = stt.premiumAvailable(CFG) ? await stt.listenPremium(onInterim) : await voice.listen(S.lang, onInterim);
@@ -259,15 +279,22 @@ async function openSettings() {
   $('s-memory').value = memory().join('\n');
   document.querySelectorAll('.desktop-only').forEach(el => el.hidden = !DESKTOP);
   document.querySelectorAll('.browser-only').forEach(el => el.hidden = DESKTOP);
+  document.querySelector('#admin-tabs button.on')?.click(); // show only the selected admin tab
   if (DESKTOP) {
     CFG = await window.jarvis.config.get();
     for (const [id] of Object.entries(SECRET_INPUTS)) { $(id).value = ''; $(id).placeholder = CFG.has[HAS_FOR[id]] ? 'saved ✓ (leave blank to keep)' : 'not set'; }
     $('s-voiceid').value = CFG.elevenVoiceId || ''; $('s-gclient').value = CFG.googleClientId || '';
     $('s-hotkey').value = CFG.hotkey || ''; $('s-autostart').checked = !!CFG.autoStart;
     $('s-gstatus').textContent = CFG.has.google ? `Connected as ${CFG.googleEmail || 'Google account'}` : 'Not connected';
+    $('s-clap').checked = !!CFG.clapEnabled; $('s-clapsens').value = CFG.clapSensitivity || 5;
+    $('s-music-on').checked = !!CFG.morningMusicOn; $('s-music-secs').value = CFG.musicSeconds ?? 20; $('s-music-vol').value = CFG.musicVolume ?? 0.6;
+    await refreshMusicUI();
+    $('a-version').textContent = 'v' + (CFG.version || '');
   } else {
     $('s-key').value = S.apiKey;
   }
+  const u = load('usage.' + todayKey(), { input: 0, output: 0, usd: 0 });
+  $('s-usage').textContent = `${u.input.toLocaleString()} tokens in, ${u.output.toLocaleString()} out` + (u.usd ? ` — about $${u.usd.toFixed(2)} so far today` : '');
   const voices = voice.voiceSupported.speak ? await voice.listVoices() : [];
   const cur = voice.pickVoice(voices, S.voice);
   $('s-voice').innerHTML = voices.filter(v => v.lang?.startsWith('en')).map(v => `<option ${v === cur ? 'selected' : ''}>${esc(v.name)}</option>`).join('');
@@ -278,9 +305,13 @@ async function saveSettingsForm() {
     rate: parseFloat($('s-rate').value) || 1, voice: $('s-voice').value };
   if (DESKTOP) {
     const patch = { model: S.model, name: S.name, elevenVoiceId: $('s-voiceid').value.trim(), googleClientId: $('s-gclient').value.trim(),
-      hotkey: $('s-hotkey').value.trim(), autoStart: $('s-autostart').checked };
+      hotkey: $('s-hotkey').value.trim(), autoStart: $('s-autostart').checked,
+      clapEnabled: $('s-clap').checked, clapSensitivity: parseInt($('s-clapsens').value, 10) || 5,
+      morningMusicOn: $('s-music-on').checked, morningTrack: $('s-track').value || '',
+      musicSeconds: Math.max(0, parseInt($('s-music-secs').value, 10) || 0), musicVolume: parseFloat($('s-music-vol').value) || 0.6 };
     for (const [id, key] of Object.entries(SECRET_INPUTS)) { const v = $(id).value.trim(); if (v) patch[key] = v; }
     CFG = await window.jarvis.config.set(patch);
+    await applyClap();
   } else {
     S.apiKey = $('s-key').value.trim();
   }
@@ -291,6 +322,11 @@ async function saveSettingsForm() {
   save('memory', $('s-memory').value.split('\n').map(l => l.trim()).filter(Boolean));
   await applyVoice();
   $('settings').hidden = true; renderAll();
+}
+async function refreshMusicUI() {
+  $('s-music-folder').textContent = CFG.musicFolder ? 'Folder: ' + CFG.musicFolder : 'No music folder chosen';
+  const files = await window.jarvis.music.list();
+  $('s-track').innerHTML = files.length ? files.map(f => `<option ${f === CFG.morningTrack ? 'selected' : ''}>${esc(f)}</option>`).join('') : '<option value="">(no music files found)</option>';
 }
 async function applyVoice() {
   voice.setPremiumTTS(DESKTOP && !!CFG.has.tts);
@@ -313,25 +349,57 @@ async function bootSequence() {
     for (const ch of '> ' + l + '\n') { $('bootlog').textContent += ch; await new Promise(r => setTimeout(r, 10)); }
     await new Promise(r => setTimeout(r, 100));
   }
-  if (DESKTOP) return engage(); // the desktop app may speak straight away, no click needed
+  if (DESKTOP) {
+    await applyClap();
+    if (CFG.clapEnabled) return standby();   // wait for clap-clap
+    return engage();                          // the desktop app may speak straight away, no click needed
+  }
   $('engage').hidden = false; $('boothint').hidden = false;
 }
 
-let engaged = false;
-async function engage() {
-  if (engaged) return; engaged = true;
+let engaged = false, hudShown = false;
+function revealHud() {
+  if (hudShown) return; hudShown = true;
   $('boot').classList.add('gone');
   const panels = [...document.querySelectorAll('#hud .panel')];
   panels.forEach((p, i) => { p.style.transitionDelay = (0.25 + i * 0.12) + 's'; });
   setTimeout(() => document.body.classList.remove('preboot'), 150);
   setTimeout(() => panels.forEach(p => { p.style.transitionDelay = ''; }), 2500);
+}
+// Desktop with clap-to-wake: show the HUD quietly and wait for clap-clap (or the hotkey / a click on the orb).
+function standby() {
+  revealHud();
+  $('caption').textContent = `Standing by. Clap twice${CFG.hotkey ? ', or press ' + CFG.hotkey.replace(/Control/, 'Ctrl') : ''}.`;
+}
+async function engage() {
+  if (engaged) return; engaged = true;
+  revealHud();
   await applyVoice();
   const firstToday = load('briefed', '') !== todayKey();
-  const g = `${greeting()}, ${userName()}. Jarvis online.` + (!brainReady() ? ' I still need my Claude key before I can think, sir. It goes in Settings.' : firstToday ? ' Shall we go through your day? Give me a moment.' : ' What do you need?');
+  let musicOn = false;
+  if (DESKTOP && CFG.morningMusicOn && CFG.morningTrack && load('music-day', '') !== todayKey()) {
+    musicOn = await music.playTrack(CFG.morningTrack, { volume: CFG.musicVolume ?? 0.6, seconds: CFG.musicSeconds ?? 20 });
+    if (musicOn) { save('music-day', todayKey()); await new Promise(r => setTimeout(r, 4000)); }
+  }
+  const g = `${greeting()}, ${userName()}. Jarvis online.` + (!brainReady() ? ' I still need my Claude key before I can think, sir. It goes in the admin section.' : firstToday ? ' Shall we go through your day? Give me a moment.' : ' What do you need?');
   $('caption').textContent = g;
+  if (musicOn) music.duck(true, CFG.musicVolume ?? 0.6);
   await voice.speak(g);
-  if (brainReady() && firstToday) await brief();
-  else if ($('tg-handsfree').checked) startListening();
+  if (brainReady() && firstToday) { music.fadeOutMusic(); await brief(); }
+  else { if (musicOn) music.duck(false, CFG.musicVolume ?? 0.6); if ($('tg-handsfree').checked) startListening(); }
+}
+// Clap-clap, hotkey or tray: wake Jarvis (first time) or start listening (already awake).
+async function wake() {
+  if (DESKTOP) window.jarvis.wake();
+  if (!engaged) return engage();
+  if (!busy) startListening();
+}
+async function applyClap() {
+  if (!DESKTOP) return;
+  if (CFG.clapEnabled) {
+    try { await clap.startClapListener(() => { sysLine('Clap clap detected.'); wake(); }, { sensitivity: CFG.clapSensitivity || 5, onLevel: (v) => { const m = $('clap-meter'); if (m) m.style.width = Math.min(100, v * 100) + '%'; } }); }
+    catch (e) { sysLine('Clap listener could not start: ' + e.message); }
+  } else await clap.stopClapListener();
 }
 
 async function init() {
@@ -343,14 +411,17 @@ async function init() {
 
   if (DESKTOP) {
     CFG = await window.jarvis.config.get();
-    window.jarvis.on('jarvis:talk', () => { if (engaged) startListening(); });
-    window.jarvis.on('jarvis:brief', () => { if (engaged) brief(); });
+    window.jarvis.on('jarvis:talk', () => wake());
+    window.jarvis.on('jarvis:brief', async () => { if (!engaged) await engage(); else brief(); });
+    // Don't let Jarvis wake himself: ignore claps while he talks, listens, thinks or plays music.
+    setInterval(() => clap.pauseClap(hud.state !== 'idle' || music.musicPlaying() || busy), 150);
     window.jarvis.on('jarvis:update', (v) => sysLine(`Update ${v} downloaded. It installs next time Jarvis restarts.`));
   }
   await loadData();
   setInterval(loadData, 10 * 60e3); // refresh mail + calendar every 10 minutes
 
   $('engage').onclick = engage;
+  $('reactor').onclick = () => wake();
   $('btn-mic').onclick = startListening;
   $('btn-send').onclick = () => { const t = $('txt').value.trim(); $('txt').value = ''; route(t); };
   $('txt').onkeydown = (e) => { if (e.key === 'Enter') $('btn-send').click(); };
@@ -358,9 +429,21 @@ async function init() {
   $('tg-handsfree').onchange = (e) => save('handsfree', e.target.checked);
   $('tg-mute').onchange = (e) => { save('mute', e.target.checked); voice.setMuted(e.target.checked); };
   $('btn-settings').onclick = openSettings;
-  $('btn-close-settings').onclick = () => { $('settings').hidden = true; };
+  $('btn-close-settings').onclick = () => { $('settings').hidden = true; music.stopMusic(); };
   $('btn-save').onclick = saveSettingsForm;
   $('btn-clear-chat').onclick = () => { remove(historyKey()); renderLog(); };
+  document.querySelectorAll('#admin-tabs button').forEach(btn => btn.onclick = () => {
+    document.querySelectorAll('#admin-tabs button').forEach(b => b.classList.toggle('on', b === btn));
+    document.querySelectorAll('.form .tab').forEach(t => { t.hidden = t.id !== btn.dataset.tab || (t.classList.contains('desktop-only') && !DESKTOP); });
+  });
+  if (DESKTOP) {
+    $('btn-music-folder').onclick = async () => { CFG = await window.jarvis.music.chooseFolder(); await refreshMusicUI(); };
+    $('btn-music-test').onclick = () => music.playTrack($('s-track').value, { volume: parseFloat($('s-music-vol').value) || 0.6, seconds: 0 });
+    $('btn-music-stop').onclick = () => music.stopMusic();
+    $('btn-update-check').onclick = async () => { $('s-update-status').textContent = 'Checking…'; $('s-update-status').textContent = (await window.jarvis.updates.check()).status; };
+    $('btn-update-install').onclick = () => window.jarvis.updates.install();
+    $('s-clapsens').oninput = async () => { CFG = await window.jarvis.config.set({ clapSensitivity: parseInt($('s-clapsens').value, 10) }); await applyClap(); };
+  }
   $('btn-gconnect').onclick = async () => {
     await saveSettingsForm();
     sysLine('Opening Google sign-in in your browser…');

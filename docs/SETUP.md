@@ -35,6 +35,8 @@ Because the app is "Internal" to urbanac.co.za, Google does not require app veri
 5. When Windows asks to allow the microphone, allow it.
 
 From then on:
+- Clap twice to wake Jarvis (on by default; Admin > Voice & Wake to change sensitivity or turn off). The sound is analysed on the PC only.
+- Morning music: Admin > Morning > Choose music folder (any folder of mp3/m4a/wav files), pick the track. Or by voice: "Jarvis, change my morning music to …".
 - Jarvis starts when Windows starts (setting: Start Jarvis when Windows starts).
 - Closing the window sends Jarvis to the tray (bottom right). Right-click the tray icon for Talk / Brief me / Quit.
 - Control+Alt+J talks to Jarvis from any program (changeable in Settings).

@@ -12,6 +12,13 @@ contextBridge.exposeInMainWorld('jarvis', {
     disconnect: () => ipcRenderer.invoke('google:disconnect'),
     call: (method, args) => ipcRenderer.invoke('google:call', method, args),
   },
+  music: {
+    chooseFolder: () => ipcRenderer.invoke('music:chooseFolder'),
+    list: () => ipcRenderer.invoke('music:list'),
+    url: (name) => ipcRenderer.invoke('music:url', name),
+  },
+  wake: () => ipcRenderer.invoke('window:wake'),
+  updates: { check: () => ipcRenderer.invoke('update:check'), install: () => ipcRenderer.invoke('update:install') },
   notify: (title, body) => ipcRenderer.invoke('notify', title, body),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   on: (channel, fn) => {

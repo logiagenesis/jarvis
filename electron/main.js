@@ -1,7 +1,8 @@
 // Jarvis desktop app — main process.
 // Holds every secret (Claude, AssemblyAI, ElevenLabs, Google) encrypted on this PC with Windows' own
 // protection (Electron safeStorage → DPAPI). The window never sees the keys; it asks main to do the calls.
-const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, safeStorage, session, shell, Notification, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, safeStorage, session, shell, Notification, nativeImage, dialog } = require('electron');
+const { pathToFileURL } = require('url');
 const path = require('path');
 const fs = require('fs');
 const google = require('./google');
@@ -19,7 +20,11 @@ const DEFAULTS = {
   anthropicKey: '', assemblyKey: '', elevenKey: '', elevenVoiceId: '',
   googleClientId: '', googleClientSecret: '', googleRefreshToken: '', googleEmail: '',
   hotkey: 'Control+Alt+J', autoStart: true,
+  clapEnabled: true, clapSensitivity: 5,
+  musicFolder: '', morningTrack: '', morningMusicOn: true, musicSeconds: 20, musicVolume: 0.6,
 };
+const PUBLIC_FIELDS = ['name', 'model', 'elevenVoiceId', 'googleClientId', 'googleEmail', 'hotkey', 'autoStart',
+  'clapEnabled', 'clapSensitivity', 'musicFolder', 'morningTrack', 'morningMusicOn', 'musicSeconds', 'musicVolume'];
 function enc(v) {
   if (!v) return '';
   return safeStorage.isEncryptionAvailable() ? 'enc:' + safeStorage.encryptString(v).toString('base64') : v;
@@ -43,9 +48,9 @@ function writeConfig(c) {
 }
 // What the window may see: never the secrets, only whether they're set.
 function publicConfig(c = readConfig()) {
+  const pub = Object.fromEntries(PUBLIC_FIELDS.map(k => [k, c[k]]));
   return {
-    name: c.name, model: c.model, elevenVoiceId: c.elevenVoiceId, googleClientId: c.googleClientId,
-    googleEmail: c.googleEmail, hotkey: c.hotkey, autoStart: c.autoStart,
+    ...pub, version: app.getVersion(),
     has: {
       claude: !!c.anthropicKey, stt: !!c.assemblyKey, tts: !!(c.elevenKey && c.elevenVoiceId),
       googleApp: !!(c.googleClientId && c.googleClientSecret), google: !!c.googleRefreshToken,
@@ -63,6 +68,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
       autoplayPolicy: 'no-user-gesture-required', // Jarvis may speak as soon as he opens
+      backgroundThrottling: false, // keep the clap listener sharp while the window is hidden in the tray
     },
   });
   win.loadFile(path.join(__dirname, '..', 'index.html'));
@@ -192,6 +198,30 @@ function wire() {
       return { error: e.message };
     }
   });
+
+  // ---------- morning music (a folder of music files on this PC) ----------
+  const AUDIO = /\.(mp3|m4a|aac|wav|ogg|flac|opus)$/i;
+  const listMusic = (dir) => { try { return fs.readdirSync(dir).filter(f => AUDIO.test(f)).sort(); } catch { return []; } };
+  ipcMain.handle('music:chooseFolder', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Choose the folder with Jarvis morning music', properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return publicConfig();
+    const c = readConfig(); c.musicFolder = r.filePaths[0];
+    const files = listMusic(c.musicFolder); if (!files.includes(c.morningTrack)) c.morningTrack = files[0] || '';
+    writeConfig(c); return publicConfig(c);
+  });
+  ipcMain.handle('music:list', () => { const c = readConfig(); return c.musicFolder ? listMusic(c.musicFolder) : []; });
+  ipcMain.handle('music:url', (_e, name) => {
+    const c = readConfig(); const file = name || c.morningTrack;
+    if (!c.musicFolder || !file || !listMusic(c.musicFolder).includes(file)) return null;
+    return pathToFileURL(path.join(c.musicFolder, file)).href;
+  });
+  ipcMain.handle('window:wake', () => showWindow());
+  ipcMain.handle('update:check', async () => {
+    if (!autoUpdater || !app.isPackaged) return { status: 'Updates only run in the installed app.' };
+    try { const r = await autoUpdater.checkForUpdates(); return { status: r?.updateInfo?.version && r.updateInfo.version !== app.getVersion() ? `Downloading ${r.updateInfo.version}…` : 'Jarvis is up to date.' }; }
+    catch (e) { return { status: 'Update check failed: ' + e.message }; }
+  });
+  ipcMain.handle('update:install', () => { if (updateReady) { quitting = true; autoUpdater.quitAndInstall(); } });
 
   ipcMain.handle('notify', (_e, title, body) => { if (Notification.isSupported()) new Notification({ title, body }).show(); });
   ipcMain.handle('open-external', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });

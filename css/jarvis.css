@@ -156,3 +156,13 @@ body.preboot .col.center>*{opacity:0;transform:translateY(30px) scale(.96)}
 .form label.inline{display:flex;align-items:center;gap:8px}
 .form label.inline input{width:auto;margin:0}
 [hidden]{display:none !important}
+.admin{width:min(760px,95vw)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px}
+.tabs button{background:rgba(255,255,255,.05);border:1px solid var(--edge);color:var(--dim);padding:7px 13px;border-radius:999px;cursor:pointer;font-size:12px;letter-spacing:.06em}
+.tabs button.on{background:#e8edf2;color:#000;border-color:transparent}
+.tab{min-height:280px}
+.meter{height:6px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;margin:6px 0}
+#clap-meter{height:100%;width:0;background:linear-gradient(90deg,#9aa3ad,#fff);transition:width .05s}
+.save-row{border-top:1px solid var(--edge);padding-top:12px;margin-top:14px}
+.form input[type=range],.form input[type=checkbox]{accent-color:#e8edf2}
+.form input[type=range]{padding:0;border:none;background:transparent}
