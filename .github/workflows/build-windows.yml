@@ -21,25 +21,27 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - name: Is this a new version?
-        id: v
+      - name: Build installer
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run dist 2>&1 | tee build.log || { echo "::error title=Build failed::$(tail -n 15 build.log | tr '\n' ' ')"; exit 1; }
+          ls -la dist
+      - name: Publish release if this version is new (remote update)
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           V=$(node -p "require('./package.json').version")
-          echo "version=$V" >> "$GITHUB_OUTPUT"
-          if gh release view "v$V" >/dev/null 2>&1; then echo "release=false" >> "$GITHUB_OUTPUT"; else echo "release=true" >> "$GITHUB_OUTPUT"; fi
-      - name: Build test installer (version already released)
-        if: steps.v.outputs.release == 'false'
-        run: npm run dist
-      - name: Build and publish release ${{ steps.v.outputs.version }} (remote update)
-        if: steps.v.outputs.release == 'true'
-        run: npm run release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          if gh release view "v$V" >/dev/null 2>&1; then echo "v$V already released - test build only"; exit 0; fi
+          if [ ! -f dist/latest.yml ]; then echo "::error title=No latest.yml::electron-builder did not write dist/latest.yml"; exit 1; fi
+          shopt -s nullglob
+          FILES=(dist/*.exe dist/*.blockmap dist/latest.yml)
+          gh release create "v$V" "${FILES[@]}" --title "Jarvis $V" --notes "Jarvis $V. Installed copies update automatically." --target "$GITHUB_SHA" 2> rel.err \
+            || { echo "::error title=Release failed::$(tr '\n' ' ' < rel.err)"; exit 1; }
+          echo "::notice title=Released::Jarvis v$V published"
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: Jarvis-Setup-${{ steps.v.outputs.version }}
+          name: Jarvis-Setup
           path: dist/*.exe
