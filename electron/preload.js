@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('jarvis', {
     url: (name) => ipcRenderer.invoke('music:url', name),
   },
   wake: () => ipcRenderer.invoke('window:wake'),
+  hello: () => ipcRenderer.invoke('auth:hello'),
   updates: { check: () => ipcRenderer.invoke('update:check'), install: () => ipcRenderer.invoke('update:install') },
   notify: (title, body) => ipcRenderer.invoke('notify', title, body),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),

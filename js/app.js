@@ -286,7 +286,7 @@ async function openSettings() {
     $('s-voiceid').value = CFG.elevenVoiceId || ''; $('s-gclient').value = CFG.googleClientId || '';
     $('s-hotkey').value = CFG.hotkey || ''; $('s-autostart').checked = !!CFG.autoStart;
     $('s-gstatus').textContent = CFG.has.google ? `Connected as ${CFG.googleEmail || 'Google account'}` : 'Not connected';
-    $('s-clap').checked = !!CFG.clapEnabled; $('s-clapsens').value = CFG.clapSensitivity || 5;
+    $('s-clap').checked = !!CFG.clapEnabled; $('s-clapsens').value = CFG.clapSensitivity || 5; $('s-hello').checked = !!CFG.helloLock;
     $('s-music-on').checked = !!CFG.morningMusicOn; $('s-music-secs').value = CFG.musicSeconds ?? 20; $('s-music-vol').value = CFG.musicVolume ?? 0.6;
     await refreshMusicUI();
     $('a-version').textContent = 'v' + (CFG.version || '');
@@ -306,7 +306,7 @@ async function saveSettingsForm() {
   if (DESKTOP) {
     const patch = { model: S.model, name: S.name, elevenVoiceId: $('s-voiceid').value.trim(), googleClientId: $('s-gclient').value.trim(),
       hotkey: $('s-hotkey').value.trim(), autoStart: $('s-autostart').checked,
-      clapEnabled: $('s-clap').checked, clapSensitivity: parseInt($('s-clapsens').value, 10) || 5,
+      clapEnabled: $('s-clap').checked, clapSensitivity: parseInt($('s-clapsens').value, 10) || 5, helloLock: $('s-hello').checked,
       morningMusicOn: $('s-music-on').checked, morningTrack: $('s-track').value || '',
       musicSeconds: Math.max(0, parseInt($('s-music-secs').value, 10) || 0), musicVolume: parseFloat($('s-music-vol').value) || 0.6 };
     for (const [id, key] of Object.entries(SECRET_INPUTS)) { const v = $(id).value.trim(); if (v) patch[key] = v; }
@@ -391,6 +391,11 @@ async function engage() {
 // Clap-clap, hotkey or tray: wake Jarvis (first time) or start listening (already awake).
 async function wake() {
   if (DESKTOP) window.jarvis.wake();
+  if (DESKTOP && CFG.helloLock) {
+    sysLine('Windows Hello: confirm it is you.');
+    const v = await window.jarvis.hello();
+    if (!v.ok) { sysLine('Not verified (' + v.note + '). Jarvis stays locked.'); return; }
+  }
   if (!engaged) return engage();
   if (!busy) startListening();
 }

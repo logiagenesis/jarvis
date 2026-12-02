@@ -7,6 +7,7 @@ const path = require('path');
 const fs = require('fs');
 const google = require('./google');
 const claudeCli = require('./claude-cli');
+const hello = require('./hello');
 let autoUpdater = null;
 try { ({ autoUpdater } = require('electron-updater')); } catch { /* not bundled in dev */ }
 
@@ -21,11 +22,11 @@ const DEFAULTS = {
   anthropicKey: '', assemblyKey: '', elevenKey: '', elevenVoiceId: '',
   googleClientId: '', googleClientSecret: '', googleRefreshToken: '', googleEmail: '',
   hotkey: 'Control+Alt+J', autoStart: true,
-  clapEnabled: true, clapSensitivity: 5,
+  clapEnabled: true, clapSensitivity: 5, helloLock: true, helloMinutes: 15,
   musicFolder: '', morningTrack: '', morningMusicOn: true, musicSeconds: 20, musicVolume: 0.6,
 };
 const PUBLIC_FIELDS = ['name', 'model', 'elevenVoiceId', 'googleClientId', 'googleEmail', 'hotkey', 'autoStart',
-  'clapEnabled', 'clapSensitivity', 'musicFolder', 'morningTrack', 'morningMusicOn', 'musicSeconds', 'musicVolume'];
+  'clapEnabled', 'clapSensitivity', 'helloLock', 'helloMinutes', 'musicFolder', 'morningTrack', 'morningMusicOn', 'musicSeconds', 'musicVolume'];
 function enc(v) {
   if (!v) return '';
   return safeStorage.isEncryptionAvailable() ? 'enc:' + safeStorage.encryptString(v).toString('base64') : v;
@@ -218,6 +219,7 @@ function wire() {
     return pathToFileURL(path.join(c.musicFolder, file)).href;
   });
   ipcMain.handle('window:wake', () => showWindow());
+  ipcMain.handle('auth:hello', () => { const c = readConfig(); return c.helloLock ? hello.verify(c.helloMinutes || 15) : { ok: true, note: 'lock off' }; });
   ipcMain.handle('update:check', async () => {
     if (!autoUpdater || !app.isPackaged) return { status: 'Updates only run in the installed app.' };
     try { const r = await autoUpdater.checkForUpdates(); return { status: r?.updateInfo?.version && r.updateInfo.version !== app.getVersion() ? `Downloading ${r.updateInfo.version}…` : 'Jarvis is up to date.' }; }
