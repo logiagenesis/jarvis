@@ -1,6 +1,6 @@
-// The brain: Claude via the Claude API, called straight from the browser.
-// Uses the API key in Settings. Max/Ultra/Team Claude plans include monthly API credits
-// once a Console organisation is linked (claude.ai > Settings > Billing > API credits).
+// The brain: Claude via the Claude API. In the desktop app the request goes through the main process,
+// which adds the API key (stored encrypted on the PC). Max/Ultra/Team Claude plans include monthly API
+// credits once a Console organisation is linked (claude.ai > Settings > Billing > API credits).
 
 export const PERSONA = (name) => `You are Jarvis, the personal operations assistant to ${name} Renaud, principal of Urbanac.
 
@@ -14,8 +14,9 @@ RULES YOU NEVER BREAK:
 1. Only use facts from the CONTEXT block, the conversation, or what he tells you. Never invent an email, meeting, person, amount, delivery or site. If you do not have something, say so plainly.
 2. Anyone hurt on site comes first: ask whether they are safe and getting medical help, then log it as a critical site issue and suggest he records the incident.
 3. When he tells you about a site problem, log it with log_site_issue. When he asks you to remember or follow up on something, use add_task or remember. When something is sorted, use resolve_site_issue or complete_task.
-4. You cannot send emails, make calls or place orders yet. If he asks, say so and offer to add it to his tasks.
-5. Money and quotes: never guess prices. Note what needs quoting and for whom.`;
+4. You never send anything yourself. For email you create a DRAFT with draft_email and tell him it is waiting in his Gmail drafts for him to check and send. You cannot make calls or place orders; offer to add a task instead.
+5. Money and quotes: never guess prices. Note what needs quoting and for whom.
+6. Use read_email before answering questions about what an email actually says. Use find_contact for phone numbers and email addresses, search_drive for documents. Never guess an address or number.`;
 
 const BUCKET = {
   type: 'array',
@@ -65,6 +66,26 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { match: { type: 'string' } }, required: ['match'] },
   },
   {
+    name: 'read_email',
+    description: 'Read the full text of one email from the inbox list (by its id in the CONTEXT block).',
+    input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+  },
+  {
+    name: 'find_contact',
+    description: 'Look up a person or company in his Google Contacts: phone, email, company.',
+    input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+  },
+  {
+    name: 'search_drive',
+    description: 'Search his Google Drive for documents (quotes, plans, invoices) by name or content.',
+    input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+  },
+  {
+    name: 'draft_email',
+    description: 'Create a Gmail DRAFT for him to review and send himself. Never claims to have sent it.',
+    input_schema: { type: 'object', properties: { to: { type: 'string' }, subject: { type: 'string' }, body: { type: 'string' } }, required: ['to', 'subject', 'body'] },
+  },
+  {
     name: 'remember',
     description: 'Save a lasting fact about Rory, his people, sites, suppliers or preferences.',
     input_schema: { type: 'object', properties: { fact: { type: 'string' } }, required: ['fact'] },
@@ -72,25 +93,20 @@ const TOOLS = [
 ];
 
 export async function callClaude({ apiKey, model, system, messages, effort = 'low', maxTokens = 2000 }) {
-  const body = {
-    model, max_tokens: maxTokens, system, messages, tools: TOOLS,
-    output_config: { effort },
-  };
+  const body = { model, max_tokens: maxTokens, system, messages, tools: TOOLS, output_config: { effort } };
+  if (window.jarvis?.desktop) {
+    const r = await window.jarvis.claude(body);
+    if (r.error) { const e = new Error(r.error.message); e.status = r.error.status; throw e; }
+    return r.data;
+  }
+  // Browser preview fallback (development only): direct call with a key typed into Settings.
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
-    headers: {
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-      'content-type': 'application/json',
-      'anthropic-dangerous-direct-browser-access': 'true',
-    },
+    headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' },
     body: JSON.stringify(body),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const msg = j?.error?.message || `HTTP ${r.status}`;
-    const e = new Error(msg); e.status = r.status; throw e;
-  }
+  if (!r.ok) { const e = new Error(j?.error?.message || `HTTP ${r.status}`); e.status = r.status; throw e; }
   return j;
 }
 

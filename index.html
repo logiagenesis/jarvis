@@ -4,9 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JARVIS // Urbanac</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/jarvis.css">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#000000">
@@ -32,7 +29,7 @@
   <div class="brand"><span class="dot"></span><b>JARVIS</b> <span class="dim">URBANAC</span></div>
   <div class="chips">
     <span class="chip" id="chip-brain">BRAIN: --</span>
-    <span class="chip" id="chip-m365">M365: --</span>
+    <span class="chip" id="chip-google">GOOGLE: --</span>
     <span class="chip" id="chip-mic">MIC: OFF</span>
   </div>
   <div class="clock"><span id="clock-time">--:--</span><span id="clock-date" class="dim"></span></div>
@@ -87,20 +84,39 @@
   <div class="modal-box glass">
     <div class="panel-h">SYSTEM SETTINGS <button class="icon-btn" id="btn-close-settings">&#10005;</button></div>
     <div class="form">
-      <h4>Brain (Claude)</h4>
-      <label>Claude API key <input id="s-key" type="password" placeholder="sk-ant-..." autocomplete="off"></label>
-      <p class="note">Stored only in this browser on this computer. Get it at platform.claude.com &gt; API keys.</p>
-      <label>Model
+      <h4>You</h4>
+      <label>Your name <input id="s-name" type="text"></label>
+      <label>Brain
         <select id="s-model">
-          <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (recommended: fast, cheaper)</option>
+          <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (recommended: fast)</option>
           <option value="claude-opus-5-5">Claude Opus 5.5 (deeper thinking, slower, 2x cost)</option>
           <option value="claude-haiku-5-5">Claude Haiku 5.5 (fastest, cheapest)</option>
         </select>
       </label>
-      <label>Your name <input id="s-name" type="text"></label>
 
-      <h4>Voice</h4>
-      <label>Jarvis voice <select id="s-voice"></select></label>
+      <h4>Keys <span class="note desktop-only">(stored encrypted on this PC only)</span></h4>
+      <label>Claude API key <input id="s-key" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
+      <div class="desktop-only">
+        <label>AssemblyAI key (HD speech recognition) <input id="s-aai" type="password" autocomplete="off"></label>
+        <label>ElevenLabs key (HD voice) <input id="s-eleven" type="password" autocomplete="off"></label>
+        <label>ElevenLabs voice ID <input id="s-voiceid" type="text" autocomplete="off"></label>
+
+        <h4>Google Workspace</h4>
+        <label>Google OAuth client ID <input id="s-gclient" type="text" autocomplete="off"></label>
+        <label>Google OAuth client secret <input id="s-gsecret" type="password" autocomplete="off"></label>
+        <p class="note" id="s-gstatus">Not connected</p>
+        <div class="row">
+          <button class="btn" id="btn-gconnect">Connect Google (once)</button>
+          <button class="btn" id="btn-gdisconnect">Disconnect</button>
+        </div>
+
+        <h4>Desktop</h4>
+        <label>Talk hotkey (works from any program) <input id="s-hotkey" type="text" placeholder="Control+Alt+J"></label>
+        <label class="inline"><input id="s-autostart" type="checkbox"> Start Jarvis when Windows starts</label>
+      </div>
+
+      <h4>Fallback voice (used when HD voice isn't set up)</h4>
+      <label>Windows voice <select id="s-voice"></select></label>
       <label>Speech recognition language
         <select id="s-lang">
           <option value="en-ZA">English (South Africa)</option>
@@ -109,15 +125,6 @@
         </select>
       </label>
       <label>Speaking speed <input id="s-rate" type="range" min="0.8" max="1.3" step="0.05"></label>
-
-      <h4>Microsoft 365 (email + calendar)</h4>
-      <label>Application (client) ID <input id="s-client" type="text" placeholder="from Entra app registration"></label>
-      <label>Tenant <input id="s-tenant" type="text" placeholder="urbanac.co.za"></label>
-      <p class="note">Redirect URI to register (type: Single-page application): <code id="s-redirect"></code></p>
-      <div class="row">
-        <button class="btn" id="btn-m365">Connect Microsoft 365</button>
-        <button class="btn" id="btn-m365-out">Disconnect</button>
-      </div>
 
       <h4>Active sites</h4>
       <p class="note">One per line: Site name | Foreman | Phone</p>
@@ -135,6 +142,6 @@
 </div>
 
 <script type="module" src="js/app.js"></script>
-<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
+<script>if (location.protocol === 'https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>

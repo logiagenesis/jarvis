@@ -22,14 +22,42 @@ export function pickVoice(voices, wanted) {
   return voices.find(v => v.lang && v.lang.startsWith('en')) || voices[0];
 }
 
-let currentVoice = null, rate = 1.0, muted = false;
+let currentVoice = null, rate = 1.0, muted = false, premiumTTS = false, audioEl = null;
 export function configureVoice(voice, r) { currentVoice = voice; rate = r || 1; }
-export function setMuted(m) { muted = m; if (m) speechSynthesis.cancel(); }
+export function setPremiumTTS(on) { premiumTTS = !!on; }
+export function setMuted(m) { muted = m; if (m) stopSpeaking(); }
+
+// Premium voice (ElevenLabs via the desktop app). Falls back to the Windows voice on any error.
+async function speakPremium(text) {
+  const r = await window.jarvis.tts(text);
+  if (r.error) throw new Error(r.error);
+  const url = URL.createObjectURL(new Blob([r.audio], { type: 'audio/mpeg' }));
+  return new Promise((resolve) => {
+    audioEl = new Audio(url);
+    const ac = new AudioContext();
+    const an = ac.createAnalyser(); an.fftSize = 256;
+    ac.createMediaElementSource(audioEl).connect(an); an.connect(ac.destination);
+    const buf = new Uint8Array(an.frequencyBinCount); let raf = 0;
+    const meter = () => { an.getByteFrequencyData(buf); hud.level = Math.min(1, buf.reduce((a, b) => a + b, 0) / buf.length / 70); raf = requestAnimationFrame(meter); };
+    let done = false;
+    const end = () => { if (done) return; done = true; cancelAnimationFrame(raf); hud.level = 0; hud.state = 'idle'; URL.revokeObjectURL(url); ac.close().catch(() => {}); audioEl = null; resolve(); };
+    audioEl.onended = end; audioEl.onerror = end; audioEl.onpause = end;
+    hud.state = 'speaking';
+    audioEl.play().then(meter).catch(end);
+  });
+}
 
 // Long utterances get cut off in Chrome, so speak sentence by sentence.
-export function speak(text) {
+export async function speak(text) {
+  if (muted || !text) return;
+  if (premiumTTS) {
+    try { return await speakPremium(text); } catch (e) { console.warn('premium voice failed, using Windows voice:', e.message); }
+  }
+  return speakBrowser(text);
+}
+function speakBrowser(text) {
   return new Promise((resolve) => {
-    if (muted || !voiceSupported.speak || !text) return resolve();
+    if (!voiceSupported.speak) return resolve();
     speechSynthesis.cancel();
     const parts = text.replace(/\s+/g, ' ').match(/[^.!?]+[.!?]*/g) || [text];
     let i = 0;
@@ -45,7 +73,7 @@ export function speak(text) {
     next();
   });
 }
-export function stopSpeaking() { speechSynthesis.cancel(); hud.state = 'idle'; }
+export function stopSpeaking() { try { speechSynthesis.cancel(); } catch {} if (audioEl) { audioEl.pause(); } hud.state = 'idle'; }
 
 // --- listening ---
 let rec = null, analyser = null, micStream = null, rafId = 0;

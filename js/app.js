@@ -1,7 +1,7 @@
 import { load, save, remove, settings, saveSettings, todayKey, nowSAST, uid } from './store.js';
 import { hud, startBackground, startReactor, enableTilt } from './hud.js';
 import * as voice from './voice.js';
-import * as ms from './m365.js';
+import * as stt from './stt.js';
 import { PERSONA, converse } from './brain.js';
 import { DEMO_CAL, DEMO_MAIL, DEMO_SITES } from './demo.js';
 
@@ -9,7 +9,9 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const PRICES = { 'claude-sonnet-5-5': [2, 10], 'claude-opus-5-5': [4, 20] }; // USD per million tokens, platform.claude.com
 
-let S = settings();
+const DESKTOP = !!window.jarvis?.desktop;
+let S = settings();          // local, non-secret settings (name, voice, rate…)
+let CFG = { has: {} };       // desktop config from the main process (secrets stay there)
 let cal = [], mail = [], live = false, busy = false;
 
 // ---------- data stores ----------
@@ -22,7 +24,7 @@ const history = () => load(historyKey(), []);
 
 // ---------- rendering ----------
 function renderCal() {
-  $('cal-src').textContent = live ? 'OUTLOOK' : 'DEMO';
+  $('cal-src').textContent = live ? 'GOOGLE' : 'DEMO';
   $('cal').innerHTML = cal.length ? cal.map(e =>
     `<li><span class="t">${esc(e.time)}${e.end ? '–' + esc(e.end) : ''}</span>${esc(e.title)}<span class="sub">${esc([e.where, e.who].filter(Boolean).join(' · '))}</span></li>`
   ).join('') : '<div class="empty">Nothing in the calendar today.</div>';
@@ -35,10 +37,10 @@ function renderTasks() {
   ).join('') : '<div class="empty">No open tasks.</div>';
 }
 function renderBoard() {
-  $('mail-src').textContent = live ? 'OUTLOOK' : 'DEMO';
+  $('mail-src').textContent = live ? 'GMAIL' : 'DEMO';
   const b = load('board.' + todayKey(), null);
   if (!b) { $('board').innerHTML = '<div class="empty">Say "brief me" or press BRIEF ME and Jarvis will sort your inbox.</div>'; return; }
-  const link = (it) => { const m = mail.find(x => x.id === it.email_id); return m?.link ? `<a href="${esc(m.link)}" target="_blank" rel="noopener">${esc(it.title)}</a>` : esc(it.title); };
+  const link = (it) => { const m = mail.find(x => x.id === it.email_id); return m?.link && m.link.startsWith('https://') ? `<a href="${esc(m.link)}" target="_blank" rel="noopener">${esc(it.title)}</a>` : esc(it.title); };
   const bucket = (cls, label, arr) => `<div class="bucket ${cls}"><h5>${label} (${arr.length})</h5>${arr.map(it =>
     `<div class="bitem">${link(it)}${it.why ? `<span class="why">${esc(it.why)}</span>` : ''}</div>`).join('') || '<div class="empty">—</div>'}</div>`;
   $('board').innerHTML = bucket('urgent', 'URGENT', b.urgent || []) + bucket('today', 'TODAY', b.today || []) + bucket('fyi', 'FYI', b.fyi || []);
@@ -58,7 +60,7 @@ function renderSites() {
 }
 function renderLog() {
   const h = history();
-  $('log').innerHTML = h.map(m => `<div class="msg ${m.role === 'user' ? 'user' : 'jarvis'}"><span class="who">${m.role === 'user' ? esc(S.name.toUpperCase()) : 'JARVIS'}</span>${esc(m.content)}</div>`).join('');
+  $('log').innerHTML = h.map(m => `<div class="msg ${m.role === 'user' ? 'user' : 'jarvis'}"><span class="who">${m.role === 'user' ? esc(userName().toUpperCase()) : 'JARVIS'}</span>${esc(m.content)}</div>`).join('');
   $('log').scrollTop = 1e9;
 }
 function sysLine(text) {
@@ -69,15 +71,16 @@ function renderAll() { renderCal(); renderTasks(); renderBoard(); renderSites();
 
 function chips() {
   const b = $('chip-brain');
-  b.textContent = 'BRAIN: ' + (S.apiKey ? S.model.replace('claude-', '').toUpperCase() : 'NO KEY');
-  b.className = 'chip ' + (S.apiKey ? 'ok' : 'warn');
-  const m = $('chip-m365');
-  m.textContent = 'M365: ' + (live ? 'CONNECTED' : 'DEMO DATA'); m.className = 'chip ' + (live ? 'ok' : 'warn');
+  const brainOn = DESKTOP ? CFG.has.claude : !!S.apiKey;
+  b.textContent = 'BRAIN: ' + (brainOn ? model().replace('claude-', '').toUpperCase() : 'NO KEY');
+  b.className = 'chip ' + (brainOn ? 'ok' : 'warn');
+  const m = $('chip-google');
+  m.textContent = 'GOOGLE: ' + (live ? 'CONNECTED' : 'DEMO DATA'); m.className = 'chip ' + (live ? 'ok' : 'warn');
 }
 function stateLabel() {
   $('state-label').textContent = { idle: 'STANDBY', listening: 'LISTENING', thinking: 'PROCESSING', speaking: 'SPEAKING' }[hud.state] || '';
   $('btn-mic').classList.toggle('live', hud.state === 'listening');
-  $('chip-mic').textContent = 'MIC: ' + (hud.state === 'listening' ? 'LIVE' : 'OFF');
+  $('chip-mic').textContent = 'MIC: ' + (hud.state === 'listening' ? 'LIVE' : 'OFF') + (stt.premiumAvailable(CFG) ? ' · HD' : '');
   $('chip-mic').className = 'chip ' + (hud.state === 'listening' ? 'live' : '');
   requestAnimationFrame(stateLabel);
 }
@@ -88,14 +91,22 @@ function tick() {
 }
 
 // ---------- data loading ----------
+const model = () => (DESKTOP ? CFG.model : S.model) || 'claude-sonnet-5-5';
+const userName = () => (DESKTOP ? CFG.name : S.name) || 'Rory';
+const brainReady = () => (DESKTOP ? !!CFG.has.claude : !!S.apiKey);
+
+async function gcall(method, args) {
+  const r = await window.jarvis.google.call(method, args);
+  if (r.error) throw new Error(r.error);
+  return r.data;
+}
 async function loadData() {
   live = false;
-  const token = await ms.getToken();
-  if (token) {
+  if (DESKTOP && CFG.has.google) {
     try {
-      [cal, mail] = await Promise.all([ms.fetchCalendar(token), ms.fetchMail(token)]);
+      [cal, mail] = await Promise.all([gcall('today'), gcall('mail', { hours: 36 })]);
       live = true;
-    } catch (e) { sysLine('Microsoft 365 read failed: ' + e.message + ' — showing demo data.'); }
+    } catch (e) { sysLine('Google read failed: ' + e.message + ' — showing demo data.'); }
   }
   if (!live) { cal = DEMO_CAL; mail = DEMO_MAIL; }
   renderAll();
@@ -106,7 +117,7 @@ function fmtTime(iso) {
 }
 function contextText() {
   const iss = issues().filter(i => i.open), tk = tasks().filter(t => !t.done);
-  return `CONTEXT (${live ? 'LIVE data from his Microsoft 365' : 'DEMO data: tell him this is sample data, not his real inbox'})
+  return `CONTEXT (${live ? 'LIVE data from his Google Workspace' : 'DEMO data: tell him this is sample data, not his real inbox'})
 Now: ${nowSAST()} (South African time)
 
 CALENDAR TODAY:
@@ -124,7 +135,7 @@ ${iss.map(i => `- ${i.site}: ${i.issue} [${i.severity}] logged ${fmtTime(i.at)}`
 OPEN TASKS:
 ${tk.map(t => `- ${t.text}${t.site ? ' (' + t.site + ')' : ''}${t.due ? ' due ' + t.due : ''}`).join('\n') || '- none'}
 
-THINGS TO REMEMBER ABOUT ${S.name.toUpperCase()}:
+THINGS TO REMEMBER ABOUT ${userName().toUpperCase()}:
 ${memory().map(m => '- ' + m).join('\n') || '- nothing yet'}`;
 }
 
@@ -135,8 +146,19 @@ async function runTool(name, input) {
     case 'update_board': save('board.' + todayKey(), input); renderBoard(); return 'Board updated.';
     case 'add_task': { const t = tasks(); t.push({ id: uid(), text: input.text, site: input.site || '', due: input.due || '', done: false, at: new Date().toISOString() }); save('tasks', t); renderTasks(); return 'Task added.'; }
     case 'complete_task': { const t = tasks(); const x = find(t.filter(y => !y.done), input.match, 'text'); if (!x) return 'No open task matched.'; x.done = true; x.doneAt = Date.now(); save('tasks', t); renderTasks(); return 'Done: ' + x.text; }
-    case 'log_site_issue': { const i = issues(); i.push({ id: uid(), site: input.site, issue: input.issue, severity: input.severity, open: true, at: new Date().toISOString() }); save('issues', i); renderSites(); return 'Issue logged.'; }
+    case 'log_site_issue': {
+      const i = issues(); i.push({ id: uid(), site: input.site, issue: input.issue, severity: input.severity, open: true, at: new Date().toISOString() }); save('issues', i); renderSites();
+      if (DESKTOP && (input.severity === 'critical' || input.severity === 'high')) window.jarvis.notify('Site issue: ' + input.site, input.issue);
+      return 'Issue logged.';
+    }
     case 'resolve_site_issue': { const i = issues(); const x = find(i.filter(y => y.open), input.match, 'issue'); if (!x) return 'No open issue matched.'; x.open = false; save('issues', i); renderSites(); return 'Resolved: ' + x.issue; }
+    case 'read_email': case 'find_contact': case 'search_drive': case 'draft_email': {
+      if (!(DESKTOP && CFG.has.google)) return 'Google is not connected yet, so I cannot do that.';
+      const map = { read_email: ['email', { id: input.id }], find_contact: ['contacts', { query: input.query }], search_drive: ['drive', { query: input.query }], draft_email: ['draft', input] };
+      const [method, args] = map[name];
+      const data = await gcall(method, args);
+      return JSON.stringify(data).slice(0, 8000);
+    }
     case 'remember': { const m = memory(); m.push(input.fact); save('memory', m); return 'Remembered.'; }
     default: return 'Unknown tool.';
   }
@@ -145,8 +167,8 @@ async function runTool(name, input) {
 // ---------- conversation ----------
 async function ask(userText, { effort = 'low', silentUser = false } = {}) {
   if (!userText || busy) return;
-  if (!S.apiKey) {
-    const msg = 'I have no brain connected yet, sir. Open Settings and paste in the Claude API key, then we can talk properly.';
+  if (!brainReady()) {
+    const msg = 'I have no brain connected yet, sir. The Claude key still needs to go into Settings.';
     $('caption').textContent = msg; await voice.speak(msg); return;
   }
   busy = true; voice.stopSpeaking();
@@ -156,7 +178,7 @@ async function ask(userText, { effort = 'low', silentUser = false } = {}) {
   try {
     const prior = cleanHistory(hist.slice(silentUser ? -30 : -31, silentUser ? undefined : -1));
     const { text, usage } = await converse({
-      apiKey: S.apiKey, model: S.model, staticPrompt: PERSONA(S.name), contextText: contextText(),
+      apiKey: S.apiKey, model: model(), staticPrompt: PERSONA(userName()), contextText: contextText(),
       history: prior, userText, runTool, effort,
       onToolUse: (n) => sysLine('Jarvis › ' + n.replace(/_/g, ' ')),
     });
@@ -194,7 +216,7 @@ function cleanHistory(h) {
 function trackUsage(u) {
   const k = 'usage.' + todayKey(); const t = load(k, { input: 0, output: 0, usd: 0 });
   t.input += u.input; t.output += u.output;
-  const p = PRICES[S.model]; if (p) t.usd += (u.input * p[0] + u.output * p[1]) / 1e6;
+  const p = PRICES[model()]; if (p) t.usd += (u.input * p[0] + u.output * p[1]) / 1e6;
   save(k, t);
 }
 
@@ -212,9 +234,12 @@ async function brief() {
 
 async function startListening() {
   if (voice.isListening()) { voice.stopListening(); return; }
+  if (stt.premiumListening()) { stt.stopPremium(); return; }
   if (busy) return;
+  voice.stopSpeaking();
   try {
-    const said = await voice.listen(S.lang, (t) => { $('caption').textContent = t; });
+    const onInterim = (t) => { $('caption').textContent = t; };
+    const said = stt.premiumAvailable(CFG) ? await stt.listenPremium(onInterim) : await voice.listen(S.lang, onInterim);
     if (said) await route(said);
   } catch (e) { sysLine(e.message); }
 }
@@ -224,22 +249,41 @@ async function route(text) {
 }
 
 // ---------- settings ----------
+const SECRET_INPUTS = { 's-key': 'anthropicKey', 's-aai': 'assemblyKey', 's-eleven': 'elevenKey', 's-gsecret': 'googleClientSecret' };
+const HAS_FOR = { 's-key': 'claude', 's-aai': 'stt', 's-eleven': 'tts', 's-gsecret': 'googleApp' };
+
 async function openSettings() {
-  $('s-key').value = S.apiKey; $('s-model').value = S.model; $('s-name').value = S.name;
+  $('s-model').value = model(); $('s-name').value = userName();
   $('s-lang').value = S.lang; $('s-rate').value = S.rate;
-  $('s-client').value = S.msClientId; $('s-tenant').value = S.msTenant;
-  $('s-redirect').textContent = ms.redirectUri();
   $('s-sites').value = (load('sites', null) || []).map(s => [s.name, s.foreman, s.phone].join(' | ')).join('\n');
   $('s-memory').value = memory().join('\n');
+  document.querySelectorAll('.desktop-only').forEach(el => el.hidden = !DESKTOP);
+  document.querySelectorAll('.browser-only').forEach(el => el.hidden = DESKTOP);
+  if (DESKTOP) {
+    CFG = await window.jarvis.config.get();
+    for (const [id] of Object.entries(SECRET_INPUTS)) { $(id).value = ''; $(id).placeholder = CFG.has[HAS_FOR[id]] ? 'saved ✓ (leave blank to keep)' : 'not set'; }
+    $('s-voiceid').value = CFG.elevenVoiceId || ''; $('s-gclient').value = CFG.googleClientId || '';
+    $('s-hotkey').value = CFG.hotkey || ''; $('s-autostart').checked = !!CFG.autoStart;
+    $('s-gstatus').textContent = CFG.has.google ? `Connected as ${CFG.googleEmail || 'Google account'}` : 'Not connected';
+  } else {
+    $('s-key').value = S.apiKey;
+  }
   const voices = voice.voiceSupported.speak ? await voice.listVoices() : [];
   const cur = voice.pickVoice(voices, S.voice);
   $('s-voice').innerHTML = voices.filter(v => v.lang?.startsWith('en')).map(v => `<option ${v === cur ? 'selected' : ''}>${esc(v.name)}</option>`).join('');
   $('settings').hidden = false;
 }
 async function saveSettingsForm() {
-  S = { ...S, apiKey: $('s-key').value.trim(), model: $('s-model').value, name: $('s-name').value.trim() || 'Rory',
-    lang: $('s-lang').value, rate: parseFloat($('s-rate').value) || 1, voice: $('s-voice').value,
-    msClientId: $('s-client').value.trim(), msTenant: $('s-tenant').value.trim() || 'organizations' };
+  S = { ...S, model: $('s-model').value, name: $('s-name').value.trim() || 'Rory', lang: $('s-lang').value,
+    rate: parseFloat($('s-rate').value) || 1, voice: $('s-voice').value };
+  if (DESKTOP) {
+    const patch = { model: S.model, name: S.name, elevenVoiceId: $('s-voiceid').value.trim(), googleClientId: $('s-gclient').value.trim(),
+      hotkey: $('s-hotkey').value.trim(), autoStart: $('s-autostart').checked };
+    for (const [id, key] of Object.entries(SECRET_INPUTS)) { const v = $(id).value.trim(); if (v) patch[key] = v; }
+    CFG = await window.jarvis.config.set(patch);
+  } else {
+    S.apiKey = $('s-key').value.trim();
+  }
   saveSettings(S);
   const lines = $('s-sites').value.split('\n').map(l => l.trim()).filter(Boolean);
   if (lines.length) save('sites', lines.map(l => { const [name, foreman = '', phone = ''] = l.split('|').map(x => x.trim()); return { name, foreman, phone }; }));
@@ -249,6 +293,7 @@ async function saveSettingsForm() {
   $('settings').hidden = true; renderAll();
 }
 async function applyVoice() {
+  voice.setPremiumTTS(DESKTOP && !!CFG.has.tts);
   if (!voice.voiceSupported.speak) return;
   const v = await voice.listVoices();
   voice.configureVoice(voice.pickVoice(v, S.voice), S.rate);
@@ -260,28 +305,32 @@ function greeting() {
   return hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
 }
 async function bootSequence() {
-  const lines = ['Initialising core…', 'Loading Urbanac site registry…', 'Linking Microsoft 365 mail and calendar…',
-    'Calibrating voice interface…', `Brain: ${S.apiKey ? S.model : 'not connected'}`, 'All systems nominal.'];
+  const lines = ['Initialising core…', 'Loading Urbanac site registry…',
+    `Google Workspace: ${live ? 'linked' : 'demo data'}…`,
+    `Voice: ${stt.premiumAvailable(CFG) ? 'HD speech recognition' : 'standard'} / ${CFG.has?.tts ? 'HD voice' : 'Windows voice'}`,
+    `Brain: ${brainReady() ? model() : 'not connected'}`, 'All systems nominal.'];
   for (const l of lines) {
-    for (const ch of '> ' + l + '\n') { $('bootlog').textContent += ch; await new Promise(r => setTimeout(r, 12)); }
-    await new Promise(r => setTimeout(r, 120));
+    for (const ch of '> ' + l + '\n') { $('bootlog').textContent += ch; await new Promise(r => setTimeout(r, 10)); }
+    await new Promise(r => setTimeout(r, 100));
   }
+  if (DESKTOP) return engage(); // the desktop app may speak straight away, no click needed
   $('engage').hidden = false; $('boothint').hidden = false;
 }
 
+let engaged = false;
 async function engage() {
+  if (engaged) return; engaged = true;
   $('boot').classList.add('gone');
-  // panels swivel in one after another
   const panels = [...document.querySelectorAll('#hud .panel')];
   panels.forEach((p, i) => { p.style.transitionDelay = (0.25 + i * 0.12) + 's'; });
   setTimeout(() => document.body.classList.remove('preboot'), 150);
   setTimeout(() => panels.forEach(p => { p.style.transitionDelay = ''; }), 2500);
   await applyVoice();
   const firstToday = load('briefed', '') !== todayKey();
-  const g = `${greeting()}, ${S.name}. Jarvis online.` + (!S.apiKey ? ' I still need my API key before I can think, sir. It goes in Settings.' : firstToday ? ' Shall we go through your day? Give me a moment.' : ' What do you need?');
+  const g = `${greeting()}, ${userName()}. Jarvis online.` + (!brainReady() ? ' I still need my Claude key before I can think, sir. It goes in Settings.' : firstToday ? ' Shall we go through your day? Give me a moment.' : ' What do you need?');
   $('caption').textContent = g;
   await voice.speak(g);
-  if (S.apiKey && firstToday) await brief();
+  if (brainReady() && firstToday) await brief();
   else if ($('tg-handsfree').checked) startListening();
 }
 
@@ -292,14 +341,15 @@ async function init() {
   $('tg-handsfree').checked = load('handsfree', true);
   $('tg-mute').checked = load('mute', false); voice.setMuted($('tg-mute').checked);
 
-  try { if (await ms.handleRedirect()) sysLine('Microsoft 365 connected.'); }
-  catch (e) { sysLine('Microsoft sign-in: ' + e.message); }
-  if (sessionStorage.getItem('jarvis.silentFailed')) sysLine('Microsoft needs you to sign in once: gear icon > Connect Microsoft 365.');
-  else if (S.msClientId && !(await ms.getToken())) { await ms.ensureSignedIn(S.msClientId, S.msTenant); }
+  if (DESKTOP) {
+    CFG = await window.jarvis.config.get();
+    window.jarvis.on('jarvis:talk', () => { if (engaged) startListening(); });
+    window.jarvis.on('jarvis:brief', () => { if (engaged) brief(); });
+    window.jarvis.on('jarvis:update', (v) => sysLine(`Update ${v} downloaded. It installs next time Jarvis restarts.`));
+  }
   await loadData();
   setInterval(loadData, 10 * 60e3); // refresh mail + calendar every 10 minutes
 
-  // wiring
   $('engage').onclick = engage;
   $('btn-mic').onclick = startListening;
   $('btn-send').onclick = () => { const t = $('txt').value.trim(); $('txt').value = ''; route(t); };
@@ -311,22 +361,28 @@ async function init() {
   $('btn-close-settings').onclick = () => { $('settings').hidden = true; };
   $('btn-save').onclick = saveSettingsForm;
   $('btn-clear-chat').onclick = () => { remove(historyKey()); renderLog(); };
-  $('btn-m365').onclick = async () => { await saveSettingsForm(); sessionStorage.removeItem('jarvis.silentFailed'); try { await ms.signIn(S.msClientId, S.msTenant); } catch (e) { sysLine(e.message); } };
-  $('btn-m365-out').onclick = () => { ms.signOut(); $('settings').hidden = true; loadData(); };
+  $('btn-gconnect').onclick = async () => {
+    await saveSettingsForm();
+    sysLine('Opening Google sign-in in your browser…');
+    const r = await window.jarvis.google.connect();
+    if (r.error) sysLine('Google: ' + r.error); else { sysLine('Google connected: ' + (r.email || '')); CFG = await window.jarvis.config.get(); loadData(); }
+  };
+  $('btn-gdisconnect').onclick = async () => { await window.jarvis.google.disconnect(); CFG = await window.jarvis.config.get(); $('settings').hidden = true; loadData(); };
   document.addEventListener('click', (e) => {
     const t = e.target.dataset.task, i = e.target.dataset.issue;
     if (t) runTool('complete_task', { match: tasks().find(x => x.id === t)?.text || '' });
     if (i) runTool('resolve_site_issue', { match: issues().find(x => x.id === i)?.issue || '' });
   });
-  // Hold Space to talk (when not typing)
+  // Hold Space to talk (when not typing). In the desktop app the global hotkey works from any program.
   document.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && !e.repeat && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA' && $('settings').hidden && $('boot').classList.contains('gone')) {
-      e.preventDefault(); if (!voice.isListening()) startListening();
+      e.preventDefault(); if (!voice.isListening() && !stt.premiumListening()) startListening();
     }
   });
-  document.addEventListener('keyup', (e) => { if (e.code === 'Space' && voice.isListening()) voice.stopListening(); });
+  document.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') { if (voice.isListening()) voice.stopListening(); if (stt.premiumListening()) stt.stopPremium(); } });
 
-  if (!voice.voiceSupported.listen) sysLine('Voice input needs Microsoft Edge or Google Chrome. You can still type.');
+  if (!DESKTOP && !voice.voiceSupported.listen) sysLine('Voice input needs the Jarvis desktop app, or Chrome/Edge for this preview.');
   bootSequence();
 }
 init();

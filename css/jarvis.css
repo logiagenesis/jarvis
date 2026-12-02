@@ -1,3 +1,10 @@
+/* Fonts bundled locally (SIL Open Font License, see fonts/) */
+@font-face{font-family:'Inter';font-style:normal;font-weight:200;font-display:swap;src:url(../fonts/inter-latin-200-normal.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:300;font-display:swap;src:url(../fonts/inter-latin-300-normal.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/inter-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:500;font-display:swap;src:url(../fonts/inter-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:600;font-display:swap;src:url(../fonts/inter-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/jetbrains-mono-latin-400-normal.woff2) format('woff2')}
 /* JARVIS // Urbanac — "black glass" theme: reflective black, frosted glass panels, no neon. */
 :root{
   --bg:#000; --ink:#f3f5f8; --dim:#8b9099; --faint:#5a5f68;
@@ -118,7 +125,7 @@ body.preboot .col.center>*{opacity:0;transform:translateY(30px) scale(.96)}
 .inputbar{display:flex;gap:10px;width:100%;padding:8px;border-radius:999px;align-items:center}
 .inputbar input{flex:1;background:transparent;border:none;color:var(--ink);font-family:var(--sans);font-size:15.5px;padding:8px 6px;outline:none}
 .inputbar input::placeholder{color:var(--faint)}
-.btn{background:rgba(255,255,255,.08);border:1px solid var(--edge);color:var(--ink);padding:9px 16px;cursor:pointer;letter-spacing:.12em;font-size:11.5px;font-weight:600;border-radius:999px;transition:background .2s,transform .1s}
+.btn{white-space:nowrap;background:rgba(255,255,255,.08);border:1px solid var(--edge);color:var(--ink);padding:9px 16px;cursor:pointer;letter-spacing:.12em;font-size:11.5px;font-weight:600;border-radius:999px;transition:background .2s,transform .1s}
 .btn:hover{background:rgba(255,255,255,.16)} .btn:active{transform:scale(.97)}
 .btn.accent{background:linear-gradient(180deg,#fff,#cfd5dc);color:#000;border-color:transparent}
 .btn.accent:hover{background:#fff}
@@ -146,3 +153,6 @@ body.preboot .col.center>*{opacity:0;transform:translateY(30px) scale(.96)}
   #hud{grid-template-columns:1fr;height:auto}
 }
 @media (prefers-reduced-motion:reduce){ .panel,.col.center>*{transition:none} }
+.form label.inline{display:flex;align-items:center;gap:8px}
+.form label.inline input{width:auto;margin:0}
+[hidden]{display:none !important}

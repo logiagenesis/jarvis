@@ -1,0 +1,36 @@
+name: Build Jarvis for Windows
+
+# Every push to main: builds a test installer (download it from the run's Artifacts).
+# A version tag (v0.2.1, v0.3.0 …): publishes a GitHub Release, and every installed Jarvis
+# downloads it automatically and installs it on its next restart.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Build test installer
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: npm run dist
+      - name: Build and publish release (remote update)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: npm run release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-Setup
+          path: dist/*.exe

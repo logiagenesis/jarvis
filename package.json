@@ -1,0 +1,55 @@
+{
+  "name": "jarvis-urbanac",
+  "productName": "Jarvis",
+  "version": "0.2.0",
+  "description": "Jarvis \u2014 voice operations assistant for Urbanac (Logi-Ink)",
+  "author": "Logi-Ink (Pty) Ltd",
+  "license": "UNLICENSED",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never",
+    "release": "electron-builder --win nsis --publish always"
+  },
+  "devDependencies": {
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "za.co.logi-ink.jarvis",
+    "productName": "Jarvis",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "index.html",
+      "css/**",
+      "fonts/**",
+      "js/**",
+      "icons/**",
+      "electron/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "icons/icon-512.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Jarvis"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "logiagenesis",
+        "repo": "jarvis"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}
