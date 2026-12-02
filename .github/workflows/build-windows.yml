@@ -47,6 +47,7 @@ jobs:
           gh release create "v$V" "${FILES[@]}" --title "Jarvis $V" --notes "Jarvis $V. Installed copies update automatically." --target "$GITHUB_SHA" 2> rel.err \
             || { echo "::error title=Release failed::$(tr '\n' ' ' < rel.err)"; exit 1; }
           echo "::notice title=Released::Jarvis v$V published"
+          echo "::notice title=latest.yml::$(tr '\n' ' ' < dist/latest.yml)"
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
