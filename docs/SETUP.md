@@ -42,8 +42,8 @@ From then on:
 
 ## 4. Remote updates (nobody touches Rory's PC)
 
-1. A change is pushed to GitHub with a new version number and a version tag (for example v0.2.1).
-2. GitHub builds the new installer and publishes it as a Release.
+1. A change is pushed to GitHub with a higher version number in package.json (for example 0.2.0 → 0.2.1).
+2. GitHub builds the new installer and publishes it as a Release by itself.
 3. Rory's Jarvis checks GitHub when it starts and every 4 hours, downloads the update in the background, shows "Jarvis update ready", and installs it the next time Jarvis restarts. The tray menu also gets "Restart to install update".
 
 Every push to main also builds a test installer under https://github.com/logiagenesis/jarvis/actions (Artifacts > Jarvis-Setup) for testing before release.

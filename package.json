@@ -45,7 +45,8 @@
       {
         "provider": "github",
         "owner": "logiagenesis",
-        "repo": "jarvis"
+        "repo": "jarvis",
+        "releaseType": "release"
       }
     ]
   },

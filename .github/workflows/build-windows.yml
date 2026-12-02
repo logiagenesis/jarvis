@@ -1,12 +1,12 @@
 name: Build Jarvis for Windows
 
-# Every push to main: builds a test installer (download it from the run's Artifacts).
-# A version tag (v0.2.1, v0.3.0 …): publishes a GitHub Release, and every installed Jarvis
-# downloads it automatically and installs it on its next restart.
+# Every push to main builds the Windows installer.
+# If the version in package.json has no GitHub Release yet, it is published as one, and every
+# installed Jarvis downloads it automatically and installs it on its next restart.
+# To ship an update: change the code, raise "version" in package.json (0.2.0 -> 0.2.1), push.
 on:
   push:
     branches: [main]
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -21,16 +21,25 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - name: Build test installer
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+      - name: Is this a new version?
+        id: v
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" >/dev/null 2>&1; then echo "release=false" >> "$GITHUB_OUTPUT"; else echo "release=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Build test installer (version already released)
+        if: steps.v.outputs.release == 'false'
         run: npm run dist
-      - name: Build and publish release (remote update)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Build and publish release ${{ steps.v.outputs.version }} (remote update)
+        if: steps.v.outputs.release == 'true'
         run: npm run release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: Jarvis-Setup
+          name: Jarvis-Setup-${{ steps.v.outputs.version }}
           path: dist/*.exe
