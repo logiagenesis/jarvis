@@ -55,14 +55,24 @@ function parseReply(raw) {
   if (a >= 0 && b > a) {
     try { const j = JSON.parse(s.slice(a, b + 1)); return { text: String(j.text || ''), calls: Array.isArray(j.tool_calls) ? j.tool_calls : [] }; } catch {}
   }
+  if (/"tool_calls"|^\s*\{/.test(s)) return { text: 'I got a bit tangled up there, sir. Could you say that again?', calls: [] };
   return { text: s, calls: [] }; // plain text answer
 }
+
+const SCHEMA = JSON.stringify({
+  type: 'object',
+  properties: {
+    text: { type: 'string' },
+    tool_calls: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, input: { type: 'object' } }, required: ['name', 'input'] } },
+  },
+  required: ['text', 'tool_calls'],
+});
 
 function messages(body, model) {
   return new Promise((resolve) => {
     const exe = cliPath();
     if (!exe) return resolve({ error: { status: 0, message: 'Claude is not signed in on this PC (Claude Code not found)' } });
-    const args = ['-p', '--output-format', 'json', '--tools', '', '--strict-mcp-config',
+    const args = ['-p', '--output-format', 'json', '--json-schema', SCHEMA, '--tools', '', '--strict-mcp-config',
       '--system-prompt', 'You are the reasoning engine of Jarvis, a voice assistant. Follow the instructions in the user message exactly.'];
     if (model) args.push('--model', /sonnet/i.test(model) ? 'sonnet' : /haiku/i.test(model) ? 'haiku' : /opus/i.test(model) ? 'opus' : model);
     const t0 = Date.now(); console.log('[claude-cli] start', exe, 'msgs=', (body.messages||[]).length);
@@ -78,7 +88,10 @@ function messages(body, model) {
       let j;
       try { j = JSON.parse(out); } catch { return resolve({ error: { status: 0, message: 'Claude error: ' + (err || out).slice(0, 300) } }); }
       if (j.is_error) return resolve({ error: { status: j.api_error_status || 0, message: String(j.result || 'Claude error').slice(0, 300) } });
-      const { text, calls } = parseReply(j.result);
+      const so = j.structured_output;
+      const { text, calls } = (so && typeof so === 'object')
+        ? { text: String(so.text || ''), calls: Array.isArray(so.tool_calls) ? so.tool_calls : [] }
+        : parseReply(j.result);
       const content = [];
       if (text) content.push({ type: 'text', text });
       calls.forEach((c, i) => content.push({ type: 'tool_use', id: `toolu_cli_${Date.now()}_${i}`, name: c.name, input: c.input || {} }));
