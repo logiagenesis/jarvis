@@ -4,10 +4,11 @@ const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, safeStorage, se
 const path = require('path');
 const fs = require('fs');
 const { LiveSession } = require('./live');
+const tools = require('./tools');
 
 const MODEL = 'gemini-3.8-live';
 const VOICES = ['Charon', 'Orus', 'Iapetus', 'Algenib', 'Sadaltager', 'Rasalgethi'];
-let win = null, tray = null, quitting = false, live = null, retries = 0, searchOk = true;
+let win = null, tray = null, quitting = false, live = null, retries = 0;
 // Jarvis must be able to speak on start-up without a click.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
@@ -50,7 +51,7 @@ Speak like a calm, dry-witted British butler with a refined British (Received Pr
 You are talking out loud. Keep each reply short and natural: one to three spoken sentences unless he asks for detail. Never read out lists, symbols, web addresses or code.
 If he speaks to someone else in the room or the sound is just background noise, stay silent.
 It is now ${now} (South African time). Rory is in Pretoria, Gauteng.
-You can search Google for current facts such as weather, news, traffic, prices and opening hours. Use it whenever the answer depends on today's information.
+Use get_weather for weather and search_web for anything current (news, prices, opening hours, sport, facts that change). While a tool is working, say a few words such as "One moment, sir." Then give the answer in your own words, briefly.
 If you do not know something, say so plainly. Never make things up.`;
 }
 
@@ -62,7 +63,7 @@ async function startLive(reason) {
   if (!c.geminiKey) { log('[live] no key set'); send('jarvis:state', 'nokey'); return false; }
   if (live) { const old = live; live = null; old.onClose = null; old.close(); }
   live = new LiveSession({
-    apiKey: c.geminiKey, model: MODEL, voice: c.voice, system: systemPrompt(c.name), search: searchOk, log,
+    apiKey: c.geminiKey, model: MODEL, voice: c.voice, system: systemPrompt(c.name), functions: tools.DECLARATIONS, onToolCall: (name, args) => tools.run(name, args, { apiKey: c.geminiKey, log }), log,
     onAudio: (b64) => send('jarvis:audio', b64),
     onTurnComplete: () => send('jarvis:turn-done'),
     onInterrupted: () => send('jarvis:interrupted'),
@@ -81,8 +82,6 @@ async function startLive(reason) {
     return true;
   } catch (e) {
     log('[live] connect failed: ' + e.message);
-    // If Google refuses the search tool on this account, carry on without it.
-    if (searchOk && live?.closedBeforeReady) { searchOk = false; log('[live] retrying without Google Search'); retries = 0; return startLive(reason + ' (no search)'); }
     send('jarvis:state', 'offline');
     return false;
   }
@@ -94,6 +93,13 @@ async function greet() {
   const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
   log('[greet] asking for greeting');
   live.sendText(`(Jarvis has just been opened. Greet ${readConfig().name} with one short sentence, starting "Good ${part}, ${readConfig().name}". Nothing else.)`);
+}
+
+// Dev check: JARVIS_TOOLTEST=1 runs each internet tool once and logs the result.
+async function toolTest() {
+  const c = readConfig();
+  await tools.run('get_weather', { place: 'Pretoria' }, { apiKey: c.geminiKey, log });
+  await tools.run('search_web', { query: 'Top South African news headline today' }, { apiKey: c.geminiKey, log });
 }
 
 // ---------- window + tray ----------
@@ -146,6 +152,7 @@ else {
   app.on('second-instance', showWindow);
   app.whenReady().then(() => {
     log(`--- Jarvis ${app.getVersion()} starting ---`);
+    if (process.env.JARVIS_TOOLTEST) toolTest();
     session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'media' && wc === win?.webContents));
     wire(); createWindow(); createTray();
     globalShortcut.register('Control+Alt+Shift+A', () => { showWindow(); send('jarvis:admin'); });

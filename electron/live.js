@@ -3,8 +3,8 @@
 const URL_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 
 class LiveSession {
-  constructor({ apiKey, model, voice, system, search = true, log, onAudio, onTurnComplete, onInterrupted, onClose, onTranscript }) {
-    Object.assign(this, { apiKey, model, voice, system, search, log, onAudio, onTurnComplete, onInterrupted, onClose, onTranscript });
+  constructor({ apiKey, model, voice, system, search = false, functions = [], onToolCall, log, onAudio, onTurnComplete, onInterrupted, onClose, onTranscript }) {
+    Object.assign(this, { apiKey, model, voice, system, search, functions, onToolCall, log, onAudio, onTurnComplete, onInterrupted, onClose, onTranscript });
     this.ws = null; this.ready = false;
   }
 
@@ -24,7 +24,10 @@ class LiveSession {
             speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: this.voice } } },
           },
           systemInstruction: { parts: [{ text: this.system }] },
-          ...(this.search ? { tools: [{ googleSearch: {} }] } : {}),
+          tools: [
+            ...(this.search ? [{ googleSearch: {} }] : []),
+            ...(this.functions.length ? [{ functionDeclarations: this.functions }] : []),
+          ],
           outputAudioTranscription: {},
           inputAudioTranscription: {},
         } }));
@@ -46,6 +49,7 @@ class LiveSession {
           if (sc.interrupted) this.onInterrupted?.();
           if (sc.turnComplete) this.onTurnComplete?.();
         }
+        if (msg.toolCall?.functionCalls?.length) this.handleTools(msg.toolCall.functionCalls);
         if (msg.goAway) this.log('[live] server going away: ' + JSON.stringify(msg.goAway));
       };
       ws.onerror = (e) => { this.log('[live] socket error: ' + (e?.message || 'unknown')); fail('Could not reach Gemini'); };
@@ -57,6 +61,13 @@ class LiveSession {
         this.onClose?.(e.code, e.reason, this.closedBeforeReady);
       };
     });
+  }
+
+  async handleTools(calls) {
+    const functionResponses = await Promise.all(calls.map(async (c) => ({
+      id: c.id, name: c.name, response: { result: await this.onToolCall(c.name, c.args || {}) },
+    })));
+    if (this.ready) this.ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
   }
 
   sendText(text) {
