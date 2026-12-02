@@ -7,7 +7,7 @@ const { LiveSession } = require('./live');
 
 const MODEL = 'gemini-3.8-live';
 const VOICES = ['Charon', 'Orus', 'Iapetus', 'Algenib', 'Sadaltager', 'Rasalgethi'];
-let win = null, tray = null, quitting = false, live = null, retries = 0;
+let win = null, tray = null, quitting = false, live = null, retries = 0, searchOk = true;
 // Jarvis must be able to speak on start-up without a click.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
@@ -49,7 +49,8 @@ function systemPrompt(name) {
 Speak like a calm, dry-witted British butler with a refined British (Received Pronunciation) accent. Address him as "sir" now and then, not every sentence.
 You are talking out loud. Keep each reply short and natural: one to three spoken sentences unless he asks for detail. Never read out lists, symbols, web addresses or code.
 If he speaks to someone else in the room or the sound is just background noise, stay silent.
-It is now ${now} (South African time).
+It is now ${now} (South African time). Rory is in Pretoria, Gauteng.
+You can search Google for current facts such as weather, news, traffic, prices and opening hours. Use it whenever the answer depends on today's information.
 If you do not know something, say so plainly. Never make things up.`;
 }
 
@@ -61,7 +62,7 @@ async function startLive(reason) {
   if (!c.geminiKey) { log('[live] no key set'); send('jarvis:state', 'nokey'); return false; }
   if (live) { const old = live; live = null; old.onClose = null; old.close(); }
   live = new LiveSession({
-    apiKey: c.geminiKey, model: MODEL, voice: c.voice, system: systemPrompt(c.name), log,
+    apiKey: c.geminiKey, model: MODEL, voice: c.voice, system: systemPrompt(c.name), search: searchOk, log,
     onAudio: (b64) => send('jarvis:audio', b64),
     onTurnComplete: () => send('jarvis:turn-done'),
     onInterrupted: () => send('jarvis:interrupted'),
@@ -79,6 +80,8 @@ async function startLive(reason) {
     return true;
   } catch (e) {
     log('[live] connect failed: ' + e.message);
+    // If Google refuses the search tool on this account, carry on without it.
+    if (searchOk && live?.closedBeforeReady) { searchOk = false; log('[live] retrying without Google Search'); retries = 0; return startLive(reason + ' (no search)'); }
     send('jarvis:state', 'offline');
     return false;
   }

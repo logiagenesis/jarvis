@@ -3,8 +3,8 @@
 const URL_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 
 class LiveSession {
-  constructor({ apiKey, model, voice, system, log, onAudio, onTurnComplete, onInterrupted, onClose, onTranscript }) {
-    Object.assign(this, { apiKey, model, voice, system, log, onAudio, onTurnComplete, onInterrupted, onClose, onTranscript });
+  constructor({ apiKey, model, voice, system, search = true, log, onAudio, onTurnComplete, onInterrupted, onClose, onTranscript }) {
+    Object.assign(this, { apiKey, model, voice, system, search, log, onAudio, onTurnComplete, onInterrupted, onClose, onTranscript });
     this.ws = null; this.ready = false;
   }
 
@@ -24,6 +24,7 @@ class LiveSession {
             speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: this.voice } } },
           },
           systemInstruction: { parts: [{ text: this.system }] },
+          ...(this.search ? { tools: [{ googleSearch: {} }] } : {}),
           outputAudioTranscription: {},
           inputAudioTranscription: {},
         } }));
@@ -51,6 +52,7 @@ class LiveSession {
       ws.onclose = (e) => {
         this.ready = false;
         this.log(`[live] closed code=${e.code} reason=${e.reason || '-'}`);
+        this.closedBeforeReady = !settled;
         fail(`Gemini closed the connection (${e.code}${e.reason ? ': ' + e.reason : ''})`);
         this.onClose?.(e.code, e.reason);
       };
