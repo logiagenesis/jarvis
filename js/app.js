@@ -74,7 +74,7 @@ function renderAll() { renderCal(); renderTasks(); renderBoard(); renderSites();
 function chips() {
   const b = $('chip-brain');
   const brainOn = DESKTOP ? CFG.has.claude : !!S.apiKey;
-  b.textContent = 'BRAIN: ' + (brainOn ? model().replace('claude-', '').toUpperCase() : 'NO KEY');
+  b.textContent = 'BRAIN: ' + (brainOn ? (DESKTOP && CFG.has.claudeVia === 'plan' ? 'CLAUDE PLAN' : model().replace('claude-', '').toUpperCase()) : 'NO KEY');
   b.className = 'chip ' + (brainOn ? 'ok' : 'warn');
   const m = $('chip-google');
   m.textContent = 'GOOGLE: ' + (live ? 'CONNECTED' : 'DEMO DATA'); m.className = 'chip ' + (live ? 'ok' : 'warn');

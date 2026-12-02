@@ -6,6 +6,7 @@ const { pathToFileURL } = require('url');
 const path = require('path');
 const fs = require('fs');
 const google = require('./google');
+const claudeCli = require('./claude-cli');
 let autoUpdater = null;
 try { ({ autoUpdater } = require('electron-updater')); } catch { /* not bundled in dev */ }
 
@@ -52,7 +53,7 @@ function publicConfig(c = readConfig()) {
   return {
     ...pub, version: app.getVersion(),
     has: {
-      claude: !!c.anthropicKey, stt: !!c.assemblyKey, tts: !!(c.elevenKey && c.elevenVoiceId),
+      claude: !!c.anthropicKey || !!claudeCli.cliPath(), claudeVia: c.anthropicKey ? 'key' : (claudeCli.cliPath() ? 'plan' : ''), stt: !!c.assemblyKey, tts: !!(c.elevenKey && c.elevenVoiceId),
       googleApp: !!(c.googleClientId && c.googleClientSecret), google: !!c.googleRefreshToken,
     },
   };
@@ -144,7 +145,8 @@ function wire() {
   // Claude: the window sends the request body; main adds the key.
   ipcMain.handle('claude:messages', async (_e, body) => {
     const c = readConfig();
-    if (!c.anthropicKey) return { error: { status: 0, message: 'No Claude API key set' } };
+    // No API key: use the Claude subscription signed in on this PC.
+    if (!c.anthropicKey) return claudeCli.messages(body, c.model);
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': c.anthropicKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
