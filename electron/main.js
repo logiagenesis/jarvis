@@ -22,7 +22,7 @@ const DEFAULTS = {
   anthropicKey: '', assemblyKey: '', elevenKey: '', elevenVoiceId: '',
   googleClientId: '', googleClientSecret: '', googleRefreshToken: '', googleEmail: '',
   hotkey: 'Control+Alt+J', autoStart: true,
-  clapEnabled: true, clapSensitivity: 5, helloLock: true, helloMinutes: 15,
+  clapEnabled: true, clapSensitivity: 5, helloLock: false, helloMinutes: 15,
   musicFolder: '', morningTrack: '', morningMusicOn: true, musicSeconds: 20, musicVolume: 0.6,
 };
 const PUBLIC_FIELDS = ['name', 'model', 'elevenVoiceId', 'googleClientId', 'googleEmail', 'hotkey', 'autoStart',
