@@ -3,6 +3,7 @@ import { hud, startBackground, startReactor, enableTilt } from './hud.js';
 import * as voice from './voice.js';
 import * as stt from './stt.js';
 import * as clap from './clap.js';
+import * as localstt from './localstt.js';
 import * as music from './music.js';
 import { PERSONA, converse } from './brain.js';
 import { DEMO_CAL, DEMO_MAIL, DEMO_SITES } from './demo.js';
@@ -22,7 +23,14 @@ const tasks = () => load('tasks', []);
 const issues = () => load('issues', []);
 const memory = () => load('memory', []);
 const historyKey = () => 'history.' + todayKey();
-const history = () => load(historyKey(), []);
+// Drop anything that is machine text (tool calls / JSON) instead of words a person said.
+const isJunk = (m) => typeof m?.content !== 'string' || /"tool_calls"|"input"\s*:|^\s*[\[{]/.test(m.content);
+const history = () => {
+  const h = load(historyKey(), []);
+  const clean = h.filter(m => !isJunk(m));
+  if (clean.length !== h.length) save(historyKey(), clean);
+  return clean;
+};
 
 // ---------- rendering ----------
 function renderCal() {
@@ -203,7 +211,7 @@ async function ask(userText, { effort = 'low', silentUser = false } = {}) {
       onToolUse: (n) => sysLine('Jarvis › ' + n.replace(/_/g, ' ')),
     });
     const reply = text || 'Done, sir.';
-    const h2 = history(); h2.push({ role: 'assistant', content: reply }); save(historyKey(), h2);
+    const h2 = history(); if (!isJunk({ content: reply })) { h2.push({ role: 'assistant', content: reply }); save(historyKey(), h2); }
     trackUsage(usage);
     renderLog(); $('caption').textContent = reply;
     hud.state = 'idle'; busy = false;
@@ -255,13 +263,18 @@ async function brief() {
 async function startListening() {
   if (voice.isListening()) { voice.stopListening(); return; }
   if (stt.premiumListening()) { stt.stopPremium(); return; }
+  if (localstt.localListening()) { localstt.stopLocal(); return; }
   if (busy) return;
   voice.stopSpeaking(); music.duck(true, CFG.musicVolume ?? 0.6);
   try {
     const onInterim = (t) => { $('caption').textContent = t; };
-    const said = stt.premiumAvailable(CFG) ? await stt.listenPremium(onInterim) : await voice.listen(S.lang, onInterim);
-    if (said) await route(said);
-  } catch (e) { sysLine(e.message); }
+    const said = stt.premiumAvailable(CFG) ? await stt.listenPremium(onInterim)
+      : DESKTOP ? await localstt.listenLocal(onInterim)
+      : await voice.listen(S.lang, onInterim);
+    if (said) { $('caption').textContent = said; await route(said); }
+    else { $('caption').textContent = "I didn't catch that, sir."; }
+  } catch (e) { console.warn('listen failed:', e.message); $('caption').textContent = "My hearing isn't working right now, sir."; }
+  finally { if (hud.state === 'listening') hud.state = 'idle'; music.duck(false, CFG.musicVolume ?? 0.6); }
 }
 async function route(text) {
   if (/^(jarvis[, ]*)?(brief me|morning brief(ing)?|give me my briefing)\b/i.test(text.trim())) return brief();
@@ -407,6 +420,20 @@ async function applyClap() {
   } else await clap.stopClapListener();
 }
 
+// Dev self-test: JARVIS_SELFTEST_AUDIO=<file> runs audio → speech-to-text → Claude → reply and logs each step.
+async function selfTest(file) {
+  try {
+    const t0 = Date.now();
+    const pcm = await localstt.fileToPcm('file:///' + file.replace(/\\/g, '/'));
+    const said = await localstt.transcribe(pcm);
+    console.warn('[selftest] heard:', JSON.stringify(said), 'stt_ms=', Date.now() - t0);
+    const t1 = Date.now();
+    await route(said);
+    console.warn('[selftest] reply:', JSON.stringify($('caption').textContent), 'brain_ms=', Date.now() - t1);
+    console.warn('[selftest] log:', JSON.stringify($('log').innerText.slice(-600)));
+  } catch (e) { console.warn('[selftest] FAILED', e.message); }
+}
+
 async function init() {
   startBackground($('bg')); startReactor($('reactor')); stateLabel();
   enableTilt('#hud .panel, #topbar, .inputbar', 5);
@@ -421,6 +448,8 @@ async function init() {
     // Don't let Jarvis wake himself: ignore claps while he talks, listens, thinks or plays music.
     setInterval(() => clap.pauseClap(hud.state !== 'idle' || music.musicPlaying() || busy), 150);
     window.jarvis.on('jarvis:update', (v) => sysLine(`Update ${v} downloaded. It installs next time Jarvis restarts.`));
+    localstt.warmUp().then(() => console.warn('[stt] local speech model ready')).catch(e => console.warn('[stt] model load failed:', e.message));
+    if (window.jarvis.selftestAudio) selfTest(window.jarvis.selftestAudio);
   }
   await loadData();
   setInterval(loadData, 10 * 60e3); // refresh mail + calendar every 10 minutes

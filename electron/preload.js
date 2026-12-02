@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('jarvis', {
   desktop: true,
+  selftestAudio: process.env.JARVIS_SELFTEST_AUDIO || '',
   config: { get: () => ipcRenderer.invoke('config:get'), set: (p) => ipcRenderer.invoke('config:set', p) },
   claude: (body) => ipcRenderer.invoke('claude:messages', body),
   sttToken: () => ipcRenderer.invoke('stt:token'),
