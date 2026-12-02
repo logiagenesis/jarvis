@@ -8,7 +8,7 @@ const tools = require('./tools');
 
 const MODEL = 'gemini-3.8-live';
 const VOICES = ['Charon', 'Orus', 'Iapetus', 'Algenib', 'Sadaltager', 'Rasalgethi'];
-let win = null, tray = null, quitting = false, live = null, retries = 0;
+let win = null, tray = null, quitting = false, live = null, retries = 0, awake = false;
 // Jarvis must be able to speak on start-up without a click.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
@@ -22,7 +22,7 @@ function log(line) {
 
 // ---------- encrypted settings ----------
 const CFG = () => path.join(app.getPath('userData'), 'jarvis-config.json');
-const DEFAULTS = { name: 'Rory', voice: 'Charon', geminiKey: '' };
+const DEFAULTS = { name: 'Rory', voice: 'Charon', geminiKey: '', clapSensitivity: 5 };
 function readConfig() {
   let raw = {};
   try { raw = JSON.parse(fs.readFileSync(CFG(), 'utf8')); } catch {}
@@ -41,7 +41,7 @@ function writeConfig(c) {
   fs.mkdirSync(path.dirname(CFG()), { recursive: true });
   fs.writeFileSync(CFG(), JSON.stringify(out, null, 2));
 }
-const publicConfig = (c = readConfig()) => ({ name: c.name, voice: c.voice, voices: VOICES, hasKey: !!c.geminiKey, version: app.getVersion() });
+const publicConfig = (c = readConfig()) => ({ name: c.name, voice: c.voice, voices: VOICES, hasKey: !!c.geminiKey, clapSensitivity: c.clapSensitivity, version: app.getVersion() });
 
 // ---------- what Jarvis is told ----------
 function systemPrompt(name) {
@@ -67,11 +67,11 @@ async function startLive(reason) {
     onAudio: (b64) => send('jarvis:audio', b64),
     onTurnComplete: () => send('jarvis:turn-done'),
     onInterrupted: () => send('jarvis:interrupted'),
-    onTranscript: (who, text) => log(`[say:${who}] ${text}`),
+    onTranscript: (who, text) => { log(`[say:${who}] ${text}`); if (who === 'rory') send('jarvis:heard'); },
     onClose: (code, reason, early) => {
       send('jarvis:state', 'offline');
       if (early) return; // a failed connect is handled where connect() was called
-      if (quitting || retries >= 5) return;
+      if (quitting || !awake || retries >= 5) return; // in standby, let it close; it reconnects on the next clap
       retries++; setTimeout(() => startLive('reconnect'), 2000 * retries);
     },
   });
@@ -88,11 +88,13 @@ async function startLive(reason) {
 }
 
 async function greet() {
-  if (!(live && live.ready) && !(await startLive('greet'))) return;
+  if (!(live && live.ready) && !(await startLive('greet'))) return false;
+  awake = true;
   const hour = Number(new Intl.DateTimeFormat('en-ZA', { timeZone: 'Africa/Johannesburg', hour: '2-digit', hour12: false }).format(new Date()));
   const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
   log('[greet] asking for greeting');
   live.sendText(`(Jarvis has just been opened. Greet ${readConfig().name} with one short sentence, starting "Good ${part}, ${readConfig().name}". Nothing else.)`);
+  return true;
 }
 
 // Dev check: JARVIS_TOOLTEST=1 runs each internet tool once and logs the result.
@@ -121,6 +123,7 @@ function createTray() {
   tray.setToolTip('Jarvis');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Jarvis', click: showWindow },
+    { label: 'Talk', click: () => send('jarvis:wake-req') },
     { label: 'Admin (Dennis)', click: () => { showWindow(); send('jarvis:admin'); } },
     { type: 'separator' },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } },
@@ -135,6 +138,7 @@ function wire() {
     const c = readConfig();
     if (typeof patch.name === 'string' && patch.name.trim()) c.name = patch.name.trim();
     if (VOICES.includes(patch.voice)) c.voice = patch.voice;
+    if (patch.clapSensitivity >= 1 && patch.clapSensitivity <= 10) c.clapSensitivity = Math.round(patch.clapSensitivity);
     if (typeof patch.geminiKey === 'string' && patch.geminiKey.trim()) c.geminiKey = patch.geminiKey.trim();
     writeConfig(c);
     log('[config] saved (key set: ' + !!c.geminiKey + ', voice ' + c.voice + ')');
@@ -142,6 +146,8 @@ function wire() {
     return publicConfig(c);
   });
   ipcMain.handle('jarvis:ready', () => greet());
+  ipcMain.handle('jarvis:wake', async () => { awake = true; if (live?.ready) return true; return startLive('wake'); });
+  ipcMain.handle('jarvis:sleep', () => { awake = false; log('[state] standby'); });
   ipcMain.on('jarvis:mic', (_e, b64) => { if (live?.ready) live.sendAudio(b64); });
   ipcMain.handle('jarvis:greet', () => greet());
   ipcMain.handle('jarvis:log', (_e, line) => log('[window] ' + String(line).slice(0, 500)));
@@ -156,6 +162,7 @@ else {
     session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'media' && wc === win?.webContents));
     wire(); createWindow(); createTray();
     globalShortcut.register('Control+Alt+Shift+A', () => { showWindow(); send('jarvis:admin'); });
+    globalShortcut.register('Control+Alt+J', () => send('jarvis:wake-req'));
   });
   app.on('before-quit', () => { quitting = true; live?.close(); });
   app.on('will-quit', () => globalShortcut.unregisterAll());
