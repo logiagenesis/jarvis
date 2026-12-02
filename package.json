@@ -1,8 +1,8 @@
 {
   "name": "jarvis-urbanac",
   "productName": "Jarvis",
-  "version": "0.2.0",
-  "description": "Jarvis \u2014 voice operations assistant for Urbanac (Logi-Ink)",
+  "version": "0.2.1",
+  "description": "Jarvis — voice operations assistant for Urbanac (Logi-Ink)",
   "author": "Logi-Ink (Pty) Ltd",
   "license": "UNLICENSED",
   "main": "electron/main.js",
