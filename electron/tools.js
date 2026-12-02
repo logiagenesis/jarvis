@@ -32,6 +32,19 @@ async function searchWeb(_apiKey, query) {
   return out || 'Nothing found for that search.';
 }
 
+const DECLARATIONS = [
+  {
+    name: 'search_web',
+    description: 'Search the internet: Google News headlines for anything current (news, events, sport, companies, people, load shedding, traffic incidents) plus a Wikipedia summary for general facts. Summarise the results in your own words.',
+    parameters: { type: 'OBJECT', properties: { query: { type: 'STRING', description: 'What to search for, a few keywords.' } }, required: ['query'] },
+  },
+  {
+    name: 'get_weather',
+    description: 'Current weather and the forecast for the next few days for a town or city. Default is Pretoria, South Africa.',
+    parameters: { type: 'OBJECT', properties: { place: { type: 'STRING', description: 'Town or city, e.g. "Pretoria" or "Centurion".' } } },
+  },
+];
+
 const WMO = { 0: 'clear', 1: 'mainly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'fog', 51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 61: 'light rain', 63: 'rain', 65: 'heavy rain', 71: 'light snow', 73: 'snow', 75: 'heavy snow', 80: 'rain showers', 81: 'rain showers', 82: 'heavy rain showers', 95: 'thunderstorms', 96: 'thunderstorms with hail', 99: 'thunderstorms with hail' };
 
 async function getWeather(place = 'Pretoria') {
