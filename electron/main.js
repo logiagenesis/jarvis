@@ -17,20 +17,30 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 const LOG = () => path.join(app.getPath('userData'), 'jarvis.log');
 function log(line) {
   const s = `${new Date().toISOString()} ${line}\n`;
-  try { fs.appendFileSync(LOG(), s); } catch {}
-  process.stdout.write(s);
+  try { fs.appendFileSync(LOG(), s); }
+  catch (e) { try { fs.appendFileSync(path.join(require('os').tmpdir(), 'jarvis-fallback.log'), s + `   (main log failed: ${e.message})\n`); } catch {} }
+  try { process.stdout.write(s); } catch {}
 }
 
 // ---------- encrypted settings ----------
 const CFG = () => path.join(app.getPath('userData'), 'jarvis-config.json');
 const DEFAULTS = { name: 'Rory', voice: 'Charon', geminiKey: '', clapSensitivity: 5, googleClientId: '', googleClientSecret: '', googleRefreshToken: '', googleEmail: '' };
 const SECRETS = ['geminiKey', 'googleClientSecret', 'googleRefreshToken'];
+const CFG_BAK = () => CFG() + '.bak';
+function readRaw(file) { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); }
 function readConfig() {
-  let raw = {};
-  try { raw = JSON.parse(fs.readFileSync(CFG(), 'utf8')); } catch {}
+  let raw = null;
+  for (const f of [CFG(), CFG_BAK()]) {
+    for (let i = 0; i < 3 && !raw; i++) {
+      try { raw = readRaw(f); }
+      catch (e) { if (e.code !== 'ENOENT') log(`[config] could not read ${path.basename(f)} (try ${i + 1}): ${e.code || ''} ${e.message}`); else break; }
+    }
+    if (raw) break;
+  }
+  raw = raw || {};
   const c = { ...DEFAULTS, ...raw };
   for (const f of SECRETS) {
-    if (c[f]?.startsWith('enc:')) { try { c[f] = safeStorage.decryptString(Buffer.from(c[f].slice(4), 'base64')); } catch { c[f] = ''; } }
+    if (c[f]?.startsWith('enc:')) { try { c[f] = safeStorage.decryptString(Buffer.from(c[f].slice(4), 'base64')); } catch (e) { log(`[config] could not unlock ${f}: ${e.message}`); c[f] = ''; } }
   }
   return c;
 }
@@ -42,7 +52,9 @@ function writeConfig(c) {
     out[f] = 'enc:' + safeStorage.encryptString(out[f]).toString('base64');
   }
   fs.mkdirSync(path.dirname(CFG()), { recursive: true });
-  fs.writeFileSync(CFG(), JSON.stringify(out, null, 2));
+  const text = JSON.stringify(out, null, 2);
+  fs.writeFileSync(CFG(), text);
+  try { fs.writeFileSync(CFG_BAK(), text); } catch {}
 }
 const publicConfig = (c = readConfig()) => ({ name: c.name, voice: c.voice, voices: VOICES, hasKey: !!c.geminiKey, clapSensitivity: c.clapSensitivity, googleClientId: c.googleClientId, hasGoogleSecret: !!c.googleClientSecret, googleEmail: c.googleRefreshToken ? c.googleEmail || 'connected' : '', version: app.getVersion() });
 
@@ -65,7 +77,7 @@ const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send
 
 async function startLive(reason) {
   const c = readConfig();
-  if (!c.geminiKey) { log('[live] no key set'); send('jarvis:state', 'nokey'); return false; }
+  if (!c.geminiKey) { log('[live] no key available (settings unreadable or never set)'); send('jarvis:state', 'nokey'); return false; }
   if (live) { const old = live; live = null; old.onClose = null; old.close(); }
   live = new LiveSession({
     apiKey: c.geminiKey, model: MODEL, voice: c.voice, system: systemPrompt(c.name), functions: tools.DECLARATIONS, onToolCall: (name, args) => tools.run(name, args, { apiKey: c.geminiKey, log, cfg: readConfig() }), log,
@@ -180,7 +192,8 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', showWindow);
   app.whenReady().then(() => {
-    log(`--- Jarvis ${app.getVersion()} starting ---`);
+    log(`--- Jarvis ${app.getVersion()} starting --- userData=${app.getPath('userData')} encryption=${safeStorage.isEncryptionAvailable()}`);
+    { const c0 = readConfig(); log(`[config] loaded: key=${!!c0.geminiKey} google=${!!c0.googleRefreshToken} voice=${c0.voice}`); }
     if (process.env.JARVIS_TOOLTEST) toolTest();
     session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'media' && wc === win?.webContents));
     wire(); createWindow(); createTray();

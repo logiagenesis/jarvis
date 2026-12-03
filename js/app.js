@@ -61,6 +61,13 @@ async function openAdmin(msg = '') {
   $('admin').hidden = false;
 }
 
+// If the settings could not be read at start-up, keep trying quietly in the background.
+let retryTimer = null;
+function retryLater() {
+  if (retryTimer) return;
+  retryTimer = setTimeout(async () => { retryTimer = null; const ok = await J.ready(); if (ok) { awake = true; touch(); mic.setSending(true); } }, 15000);
+}
+
 async function init() {
   startBackground($('bg')); startReactor($('reactor'));
   tick(); setInterval(tick, 1000);
@@ -73,7 +80,8 @@ async function init() {
   J.on('jarvis:interrupted', () => audio.stopAll());
   J.on('jarvis:heard', () => touch());
   J.on('jarvis:state', (s) => {
-    if (s === 'nokey') openAdmin('Paste the Gemini API key to wake Jarvis.');
+    // Never show the setup panel on its own: Rory must not see it. Dennis opens it with Ctrl+Alt+Shift+A.
+    if (s === 'nokey') { J.log('no key: staying quiet, admin not opened'); retryLater(); }
     if (s === 'offline' && awake) { awake = false; mic.setSending(false); }
   });
   J.on('jarvis:admin', () => openAdmin());
