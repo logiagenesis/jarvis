@@ -21,7 +21,7 @@ class LiveSession {
           model: `models/${this.model}`,
           generationConfig: {
             responseModalities: ['AUDIO'],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: this.voice } } },
+            speechConfig: { languageCode: 'en-GB', voiceConfig: { prebuiltVoiceConfig: { voiceName: this.voice } } },
           },
           systemInstruction: { parts: [{ text: this.system }] },
           tools: [
