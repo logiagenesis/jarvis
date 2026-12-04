@@ -1,0 +1,16 @@
+{
+  "name": "jarvis-urbanac",
+  "productName": "Jarvis",
+  "version": "2.0.0",
+  "description": "Jarvis: voice assistant for Rory Renaud (Urbanac). Built by Logi-Ink. Brain and voice: Google Gemini Live (free tier).",
+  "author": "Logi-Ink (Pty) Ltd",
+  "license": "UNLICENSED",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test:live": "node test/live-check.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.6.0"
+  }
+}

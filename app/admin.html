@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Jarvis — Admin</title>
+<style>
+  body { margin: 0; padding: 28px 32px; background: #0a0a0c; color: #e6e6ea; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: #8a8a93; margin-bottom: 22px; }
+  section { background: linear-gradient(#17171b, #101013); border: 1px solid #26262c; border-radius: 14px; padding: 16px 18px; margin-bottom: 16px; box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
+  h2 { font-size: 14px; margin: 0 0 10px; color: #c9c9d1; font-weight: 600; }
+  label { display: block; margin: 10px 0 4px; color: #a4a4ad; font-size: 12.5px; }
+  input, select { width: 100%; box-sizing: border-box; padding: 9px 11px; background: #050506; color: #eee; border: 1px solid #2c2c33; border-radius: 9px; font: inherit; }
+  button { margin-top: 12px; padding: 9px 16px; background: linear-gradient(#2d2d34, #1b1b20); color: #f2f2f5; border: 1px solid #3a3a42; border-radius: 9px; font: inherit; cursor: pointer; }
+  button:hover { border-color: #5a5a66; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .row input[type=checkbox] { width: auto; }
+  .ok { color: #9be3a5; } .bad { color: #ffb070; }
+  #status { margin-left: 10px; }
+  small { color: #7c7c86; }
+</style>
+</head>
+<body>
+  <h1>Jarvis — Admin</h1>
+  <div class="sub">For Dennis only. Rory never needs this screen.</div>
+
+  <section>
+    <h2>1. Gemini (brain and voice)</h2>
+    <label for="geminiKey">Gemini API key (free tier, from aistudio.google.com/api-keys)</label>
+    <input id="geminiKey" type="password" placeholder="AIza…" autocomplete="off">
+    <label for="voice">Voice</label>
+    <select id="voice">
+      <option>Charon</option><option>Orus</option><option>Iapetus</option><option>Algieba</option>
+      <option>Rasalgethi</option><option>Sadaltager</option><option>Schedar</option><option>Umbriel</option><option>Fenrir</option><option>Puck</option>
+    </select>
+    <small>A new voice is used from the next conversation.</small>
+    <label for="name">Name Jarvis calls him</label>
+    <input id="name">
+    <div class="row" style="margin-top:12px"><input id="autoStart" type="checkbox"><span>Start Jarvis when Windows starts</span></div>
+    <button id="save">Save</button><span id="status"></span>
+  </section>
+
+  <section>
+    <h2>2. Google Workspace (calendar, email, contacts, Drive — read only)</h2>
+    <label for="cid">OAuth client ID (Desktop app)</label>
+    <input id="cid" autocomplete="off">
+    <label for="csec">OAuth client secret</label>
+    <input id="csec" type="password" autocomplete="off" placeholder="unchanged">
+    <button id="saveG">Save client</button>
+    <div style="margin-top:14px">Status: <span id="gstat"></span></div>
+    <button id="connect">Connect Google (one-time sign-in)</button>
+    <button id="disconnect">Disconnect</button>
+  </section>
+
+  <script src="admin.js"></script>
+</body>
+</html>
