@@ -37,7 +37,7 @@ type Draft = {
   IRIS_AUTO_WAKE_ON_HERMES: string;
 };
 
-const WIZARD_STEPS = ["welcome", "gemini", "hermes", "you", "permissions", "finish"] as const;
+const WIZARD_STEPS = ["welcome", "gemini", "you", "permissions", "finish"] as const;
 
 export default function SetupPanel({
   mode,
@@ -73,7 +73,7 @@ export default function SetupPanel({
     IRIS_WAKE_SENSITIVITY: config.wakeSensitivity || "balanced",
     IRIS_SHOW_WAKE_DIAGNOSTICS: config.showWakeDiagnostics ? "true" : "false",
     IRIS_SOUNDS: config.sounds ? "true" : "false",
-    IRIS_AUTO_SLEEP_SECONDS: config.autoSleepSeconds || "30",
+    IRIS_AUTO_SLEEP_SECONDS: config.autoSleepSeconds || "300",
     IRIS_AUTO_WAKE_ON_HERMES: config.autoWakeOnHermes ? "true" : "false",
   });
   const [step, setStep] = useState(0);
@@ -596,7 +596,6 @@ export default function SetupPanel({
           </header>
           <div className="setup-scroll">
             {geminiSection}
-            {hermesSection}
             {youSection}
             {permissionsSection}
             {advancedSection}
@@ -635,17 +634,15 @@ export default function SetupPanel({
   if (current === "welcome") {
     body = (
       <div className="setup-welcome">
-        <h2>Welcome to Iris</h2>
+        <h2>Welcome to Jarvis</h2>
         <p>
-          Iris is a hands-free voice command layer. Gemini Live handles the conversation and delegates real
-          work to your Hermes agent. Let's get you set up in under a minute.
+          Set this up once: paste a free Gemini key, pick a voice and allow the microphone. After that
+          Jarvis opens ready to talk.
         </p>
       </div>
     );
   } else if (current === "gemini") {
     body = geminiSection;
-  } else if (current === "hermes") {
-    body = hermesSection;
   } else if (current === "you") {
     body = youSection;
   } else if (current === "permissions") {
@@ -654,7 +651,7 @@ export default function SetupPanel({
     body = (
       <div className="setup-welcome">
         <h2>You're all set</h2>
-        <p>Iris will save your settings and wake up. Press ⌥W any time to wake, ⌥S to sleep, ⌥H for the Glass HUD.</p>
+        <p>Jarvis will save your settings and wake up. Press Alt+W to wake him and Alt+S to put him to sleep.</p>
         <ul className="setup-summary">
           <li>
             Gemini key {gemini.status === "ok" ? <Check size={13} className="ok" /> : keyReady ? "added" : "missing"}
@@ -694,7 +691,7 @@ export default function SetupPanel({
           {isLast ? (
             <button className="setup-btn primary" onClick={finishWizard} disabled={saving || !keyReady}>
               {saving ? <Loader2 size={14} className="spin" /> : <Check size={14} />}
-              Save & Start Iris
+              Save & Start Jarvis
             </button>
           ) : (
             <button

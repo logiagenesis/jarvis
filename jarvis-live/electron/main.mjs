@@ -55,6 +55,15 @@ import {
   autoSleepDecision,
   hasGoogleSearchEvidence,
 } from "./liveSessionState.mjs";
+import {
+  DEFAULT_AUTO_SLEEP_SECONDS,
+  DEFAULT_LIVE_MODEL,
+  DEFAULT_VOICE,
+  LIVE_MODELS,
+  buildJarvisConfig,
+  sessionContinuity,
+  withEnglishFirst,
+} from "./jarvisLive.mjs";
 import { HermesGatewayClient } from "./hermesGatewayClient.mjs";
 import { HermesInteractiveTransport } from "./hermesInteractiveTransport.mjs";
 import { isSleepIntent } from "./sleepIntent.mjs";
@@ -166,9 +175,20 @@ let handleRefreshTimer = null;
 let handleRefreshPromise = null;
 
 function autoSleepMs() {
-  const raw = Number(process.env.IRIS_AUTO_SLEEP_SECONDS ?? 30);
+  const raw = Number(process.env.IRIS_AUTO_SLEEP_SECONDS ?? DEFAULT_AUTO_SLEEP_SECONDS);
   if (!Number.isFinite(raw) || raw <= 0) return 0; // 0 disables auto-sleep
   return Math.max(15, raw) * 1000;
+}
+
+// Hermes is a separate agent Jarvis does not use. Its code stays dormant so
+// upstream fixes still merge; nothing in it starts unless this is switched on.
+function hermesEnabled() {
+  return envFlag("JARVIS_HERMES_ENABLED", false);
+}
+
+// Owner's rule: Jarvis talks, he never shows text. Developer testing only.
+function showTranscripts() {
+  return envFlag("JARVIS_SHOW_TRANSCRIPTS", false);
 }
 
 function autoWakeOnHermes() {
@@ -282,6 +302,7 @@ function emitToRenderer(channel, payload) {
 }
 
 function emitEvent(event) {
+  if (event.type === "transcript" && !showTranscripts()) return;
   emitToRenderer("sidecar:event", { timestamp: Date.now() / 1000, ...event });
 }
 
@@ -437,7 +458,7 @@ const GEMINI_VOICES = [
   "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Aoede",
   "Leda", "Orus", "Callirrhoe", "Autonoe", "Enceladus", "Iapetus",
 ];
-const GEMINI_LIVE_MODELS = ["models/gemini-3.1-flash-live-preview"];
+const GEMINI_LIVE_MODELS = LIVE_MODELS;
 const ALLOWED_CONFIG_KEYS = new Set([
   "GEMINI_API_KEY",
   "GEMINI_LIVE_MODEL",
@@ -484,8 +505,8 @@ function getFullConfig() {
     // "keep the saved value"; entering a value replaces it.
     geminiApiKey: "",
     geminiApiKeyConfigured: Boolean((process.env.GEMINI_API_KEY || "").trim()),
-    geminiModel: process.env.GEMINI_LIVE_MODEL || "models/gemini-3.1-flash-live-preview",
-    geminiVoice: process.env.GEMINI_LIVE_VOICE || "Zephyr",
+    geminiModel: process.env.GEMINI_LIVE_MODEL || DEFAULT_LIVE_MODEL,
+    geminiVoice: process.env.GEMINI_LIVE_VOICE || DEFAULT_VOICE,
     hermesUrl: process.env.HERMES_API_URL || "http://127.0.0.1:8642",
     hermesKey: "",
     hermesKeyConfigured: Boolean((process.env.API_SERVER_KEY || "").trim()),
@@ -501,7 +522,7 @@ function getFullConfig() {
     wakeSensitivity: process.env.IRIS_WAKE_SENSITIVITY || "balanced",
     showWakeDiagnostics: envFlag("IRIS_SHOW_WAKE_DIAGNOSTICS", false),
     sounds: envFlag("IRIS_SOUNDS", true),
-    autoSleepSeconds: String(process.env.IRIS_AUTO_SLEEP_SECONDS ?? "30"),
+    autoSleepSeconds: String(process.env.IRIS_AUTO_SLEEP_SECONDS ?? DEFAULT_AUTO_SLEEP_SECONDS),
     autoWakeOnHermes: envFlag("IRIS_AUTO_WAKE_ON_HERMES", true),
     micDevice: process.env.IRIS_MIC_DEVICE || "",
     cameraDevice: process.env.IRIS_CAMERA_DEVICE || "",
@@ -541,6 +562,7 @@ async function testGeminiKey(candidateKey) {
 }
 
 async function testHermesConnection(payload = {}) {
+  if (!hermesEnabled()) return { ok: false, error: "Hermes is switched off.", status: 0 };
   const base = (payload.url || hermesBaseUrl()).replace(/\/$/, "");
   const apiKey = payload.key || process.env.API_SERVER_KEY || "";
   try {
@@ -931,8 +953,8 @@ async function previewVoice(payload = {}) {
   if (liveSession) return { ok: false, error: "Sleep Iris before previewing a voice." };
   const apiKey = (payload.key || process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) return { ok: false, error: "Save your Gemini key first." };
-  const voiceName = payload.voice || process.env.GEMINI_LIVE_VOICE || "Zephyr";
-  const model = process.env.GEMINI_LIVE_MODEL || "models/gemini-3.1-flash-live-preview";
+  const voiceName = payload.voice || process.env.GEMINI_LIVE_VOICE || DEFAULT_VOICE;
+  const model = process.env.GEMINI_LIVE_MODEL || DEFAULT_LIVE_MODEL;
   try {
     closePreviewSession();
     const previewAi = new GoogleGenAI({ apiKey });
@@ -942,7 +964,7 @@ async function previewVoice(payload = {}) {
         responseModalities: ["AUDIO"],
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
         systemInstruction: {
-          parts: [{ text: "You are a short voice sample. Say exactly the line you are asked to say, nothing more." }],
+          parts: [{ text: "RESPOND IN ENGLISH, as a calm British man. You are a short voice sample. Say exactly the line you are asked to say, nothing more." }],
         },
       },
       callbacks: {
@@ -967,7 +989,7 @@ async function previewVoice(payload = {}) {
     // Send AFTER connect resolves: onopen can fire before the session variable is
     // assigned, so triggering inside onopen would no-op (silent preview).
     previewSession.sendRealtimeInput({
-      text: `Say exactly: Hi, I'm Iris. This is the ${voiceName} voice.`,
+      text: `Say exactly: Good morning, I'm Jarvis. This is the ${voiceName} voice.`,
     });
     return { ok: true };
   } catch (error) {
@@ -1251,6 +1273,7 @@ async function createHermesSession() {
 // only (Iris is the API client) — the user's own Hermes TUI/desktop chats are
 // intentionally excluded. Newest first.
 async function listHermesSessions() {
+  if (!hermesEnabled()) return { ok: false, error: "Hermes is switched off.", sessions: [] };
   try {
     const json = await hermesRequest("GET", "/api/sessions");
     const sessions = (Array.isArray(json.data) ? json.data : [])
@@ -1349,6 +1372,7 @@ async function sessionRunsFromTranscript(sessionId) {
 }
 
 async function fetchHermesHistory() {
+  if (!hermesEnabled()) return { ok: true, tasks: [], sessions: [] };
   try {
     const sessionId = hermesSessionId();
     const runs = await sessionRunsFromTranscript(sessionId).catch(() => []);
@@ -2102,7 +2126,7 @@ async function executeTool(name, args = {}) {
       return {
         status: "sleeping",
         instructions:
-          "Say one short goodbye right now and nothing else. Iris will sleep after this farewell turn completes.",
+          "Say one short goodbye right now and nothing else. Jarvis will sleep after this farewell turn completes.",
       };
     case "control_iris_ui":
       return controlIrisUi(args);
@@ -2698,19 +2722,26 @@ function buildIrisUiTools() {
 }
 
 function buildLiveConfig(resumeHandleForSession = null) {
+  if (!hermesEnabled()) {
+    return buildJarvisConfig({
+      handle: resumeHandleForSession,
+      voice: process.env.GEMINI_LIVE_VOICE,
+      userName: userDisplayName(),
+    });
+  }
   return {
     responseModalities: ["AUDIO"],
     mediaResolution: "MEDIA_RESOLUTION_MEDIUM",
     speechConfig: {
       voiceConfig: {
         prebuiltVoiceConfig: {
-          voiceName: process.env.GEMINI_LIVE_VOICE || "Zephyr",
+          voiceName: process.env.GEMINI_LIVE_VOICE || DEFAULT_VOICE,
         },
       },
     },
     // Lets us disconnect (auto-sleep, server GoAway resets) and reconnect
     // into the SAME conversation. Handles stay valid ~2h after disconnect.
-    sessionResumption: resumeHandleForSession ? { handle: resumeHandleForSession } : {},
+    ...sessionContinuity(resumeHandleForSession),
     inputAudioTranscription: {},
     outputAudioTranscription: {},
     tools: [
@@ -2719,7 +2750,7 @@ function buildLiveConfig(resumeHandleForSession = null) {
       ...buildIrisUiTools(),
     ],
     systemInstruction: {
-      parts: [
+      parts: withEnglishFirst([
         {
           text: [
             `You are Iris, the realtime voice front-end for ${userDisplayName()}.`,
@@ -2750,7 +2781,7 @@ function buildLiveConfig(resumeHandleForSession = null) {
           ].join("\n"),
         },
         ...userContextParts(),
-      ],
+      ]),
     },
   };
 }
@@ -2845,7 +2876,7 @@ async function startLive({ preserveLogicalStart = false } = {}) {
     throw new Error("GEMINI_API_KEY is not set");
   }
 
-  const model = process.env.GEMINI_LIVE_MODEL || "models/gemini-3.1-flash-live-preview";
+  const model = process.env.GEMINI_LIVE_MODEL || DEFAULT_LIVE_MODEL;
   // Resuming (handle < ~2h old) reconnects to the SAME conversation — full
   // context, no cold-start greeting. Otherwise it's a fresh session (after a
   // long nap the handle has expired server-side; Google's validity is 2h).
@@ -3370,7 +3401,7 @@ async function refreshResumeHandle() {
   const handle = freshResumeHandle();
   const apiKey = process.env.GEMINI_API_KEY;
   if (!handle || !apiKey) return false;
-  const model = process.env.GEMINI_LIVE_MODEL || "models/gemini-3.1-flash-live-preview";
+  const model = process.env.GEMINI_LIVE_MODEL || DEFAULT_LIVE_MODEL;
   let gotNewHandle = false;
   try {
     const client = ai || new GoogleGenAI({ apiKey });
@@ -3381,7 +3412,7 @@ async function refreshResumeHandle() {
       model,
       config: {
         responseModalities: ["AUDIO"],
-        sessionResumption: { handle },
+        ...sessionContinuity(handle),
       },
       callbacks: {
         onopen() {},
@@ -3725,7 +3756,7 @@ function updateTrayMenu() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       {
-        label: liveStatus.running ? "Sleep Iris" : "Wake Iris",
+        label: liveStatus.running ? "Sleep Jarvis" : "Wake Jarvis",
         click: () =>
           emitToRenderer(
             liveStatus.running ? "iris:sleep" : "iris:wake",
@@ -3739,7 +3770,7 @@ function updateTrayMenu() {
         click: () => showDeckWindow(),
       },
       { type: "separator" },
-      { label: "Quit Iris", role: "quit" },
+      { label: "Quit Jarvis", role: "quit" },
     ]),
   );
 }
@@ -3747,8 +3778,15 @@ function updateTrayMenu() {
 function createTray() {
   const trayIconPath = path.join(repoRoot, "build", "trayTemplate.png");
   if (!fs.existsSync(trayIconPath)) return;
-  tray = new Tray(trayIconPath);
-  tray.setToolTip("Iris");
+  // The template icon is a macOS convention: solid black, so it disappears on a
+  // dark Windows taskbar. This window has no close button there, so the tray
+  // must be visible.
+  tray = new Tray(
+    process.platform === "darwin" || !appIcon
+      ? trayIconPath
+      : appIcon.resize({ width: 32, height: 32 }),
+  );
+  tray.setToolTip("Jarvis");
   updateTrayMenu();
 }
 
@@ -3950,7 +3988,7 @@ app.whenReady().then(() => {
   // notes only when IRIS_BRAIN_AUTO_INDEX is enabled.
   setTimeout(() => refreshBrainSearch(), 4000);
   // If the Hermes API is down, bring the gateway up so dispatches just work.
-  setTimeout(() => {
+  if (hermesEnabled()) setTimeout(() => {
     void ensureHermesRunning().finally(() => recoverHermesRuns());
     if (interactiveTransportEnabled()) {
       void getInteractiveHermes()
