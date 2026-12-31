@@ -182,18 +182,18 @@ export default function CenterStage({
               Say <b>“Hey Iris”</b>
             </div>
           ) : (
-            <div className="wake-say">Iris is asleep</div>
+            <div className="wake-say">Jarvis is asleep</div>
           )}
           <div className="wake-keys">
             <span>{wakeWordEnabled ? "or press" : "press"}</span>
             <span className="combo">
-              <span className="key">⌥</span>
+              <span className="key">Alt</span>
               <span className="key">W</span>
             </span>
             <span>wake</span>
             <span className="wake-sep">·</span>
             <span className="combo">
-              <span className="key">⌥</span>
+              <span className="key">Alt</span>
               <span className="key">S</span>
             </span>
             <span>sleep</span>

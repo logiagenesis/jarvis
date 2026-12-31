@@ -138,7 +138,7 @@ export default function App() {
         hermes_result: "HERMES RESULT",
         hermes_input: "HERMES INPUT",
         hermes_approval: "HERMES APPROVAL",
-        hotkey: "⌥W",
+        hotkey: "Alt+W",
         tray: "TRAY",
         neural_map: "NEURAL MAP",
         manual: "MANUAL",
@@ -457,7 +457,7 @@ export default function App() {
   }, [hasBridge, uiMode]);
 
   // Local "Hey Iris" wake word: only listens while asleep; a detection wakes Iris
-  // exactly like pressing ⌥W. Fully on-device, opt-in via Settings.
+  // exactly like pressing Alt+W. Fully on-device, opt-in via Settings.
   // Sensitivity -> score threshold: relaxed wakes easily (quiet rooms / soft
   // voices), strict needs a loud clear phrase. The adaptive noise floor in
   // the hook handles noisy rooms automatically at every level.
@@ -505,7 +505,7 @@ export default function App() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      // Alt is OUR modifier (⌥W wake, ⌥S sleep) — only reject meta/ctrl
+      // Alt is OUR modifier (Alt+W wake, ⌥S sleep) — only reject meta/ctrl
       // chords and key repeat here.
       if (event.metaKey || event.ctrlKey || event.repeat) return;
       const target = event.target as HTMLElement | null;
@@ -513,7 +513,7 @@ export default function App() {
 
       // Wake/sleep require the Option modifier so ordinary typing can never
       // toggle Iris. Match on event.code — on macOS Option+letter mutates
-      // event.key into a special character (⌥W -> "∑").
+      // event.key into a special character (Alt+W -> "∑").
       if (event.altKey && event.code === "KeyW" && !sidecarRunning) {
         event.preventDefault();
         start("hotkey");
@@ -908,8 +908,8 @@ export default function App() {
         setSidecarPid(status.pid);
         sessionStartRef.current = Date.now();
         showWakeReason(wakeSource, wakeDetail);
+        // Upstream also switched the camera on here. Jarvis is voice only.
         await audio.startCapture();
-        setHandControl(true);
       } catch (error) {
         await audio.stopCapture();
         setSidecarRunning(false);
@@ -1371,10 +1371,10 @@ export default function App() {
             ? "On standby — Hermes is working; I'll wake when it's done"
             : wakeWordEnabled
               ? "On standby, saving tokens — say “Hey Iris”"
-              : "On standby, saving tokens — press ⌥W to wake"
+              : "On standby, saving tokens — press Alt+W to wake"
           : wakeWordEnabled
-            ? "Say “Hey Iris” or press ⌥W to wake"
-            : "Press ⌥W to wake Iris",
+            ? "Say “Hey Iris” or press Alt+W to wake"
+            : "Press Alt+W to wake Jarvis",
         dim: true,
         compact: true,
       };
@@ -1507,7 +1507,6 @@ export default function App() {
       >
         <TopBar
           geminiDot={dotState(geminiStatus, ["connected"])}
-          hermesDot={dotState(hermesStatus, ["ready"])}
           audioDot={audioDot}
           linked={sidecarRunning}
           pid={sidecarPid}

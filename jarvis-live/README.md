@@ -19,6 +19,8 @@ npm.cmd ci
 npm.cmd start
 ```
 
+   The first start also downloads Electron, so give it a few minutes.
+
 4. Paste the key into the setup screen, choose a voice, allow the microphone.
 5. **Alt+W** wakes him, **Alt+S** puts him to sleep. He goes to standby after 5 quiet minutes.
 
@@ -34,6 +36,8 @@ What to listen for, on speakers and not headphones: always English; still answer
 - Model `gemini-4-live`. Google's pages disagree on whether `gemini-live-1` is free, so it is not the default.
 - Voice `Charon`, calm British persona.
 - Hermes agent and Google Search off. Spoken words are never sent to the screen.
+- Mic audio goes out in 30 ms blocks, as Google advises. Iris sent about 375 tiny messages a second.
+- Camera no longer switches on when he wakes. Screen shows the orb and a one-word status.
 - Left out: "Hey Iris" wake-word models, Python sidecar, demo vault, media.
 
 Not here yet: clap to wake, Google data, briefing, glass skin, installer.

@@ -1607,3 +1607,14 @@
     animation: none;
   }
 }
+
+/* Jarvis: orb only. The conversation, camera and task columns are text panels
+   for Hermes and gestures, neither of which Jarvis uses. */
+.deck-left,
+.deck-right,
+.telemetry {
+  display: none;
+}
+.deck-body {
+  grid-template-columns: minmax(0, 1fr);
+}

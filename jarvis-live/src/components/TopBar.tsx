@@ -11,7 +11,6 @@ function StatusDot({ tone, state, label }: { tone: string; state: string; label:
 
 export default function TopBar({
   geminiDot,
-  hermesDot,
   audioDot,
   linked,
   pid,
@@ -20,7 +19,6 @@ export default function TopBar({
   onOpenSettings,
 }: {
   geminiDot: string;
-  hermesDot: string;
   audioDot: string;
   linked: boolean;
   pid: number | null;
@@ -35,12 +33,11 @@ export default function TopBar({
             hiddenInset) — padding in .deck-top-left clears their footprint. */}
         <div className="deck-status">
           <StatusDot tone="gemini" state={geminiDot} label="Gemini" />
-          <StatusDot tone="hermes" state={hermesDot} label="Hermes" />
           <StatusDot tone="audio" state={audioDot} label="Audio" />
         </div>
       </div>
       <div className="deck-brand">
-        <span className="brand-mark">I.R.I.S</span>
+        <span className="brand-mark">J.A.R.V.I.S</span>
       </div>
       <div className="deck-top-right">
         <button
